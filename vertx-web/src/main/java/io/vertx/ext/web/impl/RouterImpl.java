@@ -311,6 +311,16 @@ public class RouterImpl implements Router {
   }
 
   @Override
+  public synchronized Router allowEncodedPathSeparators(boolean allow) {
+    state = state.setAllowEncodedPathSeparators(allow);
+    return this;
+  }
+
+  public boolean isAllowEncodedPathSeparators() {
+    return state.isAllowEncodedPathSeparators();
+  }
+
+  @Override
   public Router pathMatching(MatchingEngine engine) {
     pathMatching = Objects.requireNonNull(engine);
     return this;

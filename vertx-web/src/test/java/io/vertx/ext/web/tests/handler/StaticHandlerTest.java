@@ -961,8 +961,8 @@ public class StaticHandlerTest extends WebTestBase {
     router
       .route()
       .handler(stat);
-    // /\..\index.html -> /index.html
-    testRequest(HttpMethod.GET, "/%5c..%5cindex.html", 200, "OK");
+    // encoded backslash separators are rejected
+    testRequest(HttpMethod.GET, "/%5c..%5cindex.html", 400, "Bad Request");
   }
 
   @Test

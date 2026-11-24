@@ -790,6 +790,27 @@ Behind the scenes, what this feature does is changing the following values of yo
 * host name
 * host port
 
+== Encoded path separators
+
+Route matching treats only `/` as a path separator. An encoded `/` (`%2F`) or `\` (`%5C`), double encoded or not,
+and a raw `\` are not separators for route matching, yet handlers mapping the request path to a resource, e.g. the
+static handler, decode the path and treat `\` as `/`. A request using them could reach a resource without matching the
+routes guarding it, e.g. `/%2Fprivate/secret.txt` would not match a route on `/private/*`.
+
+For this reason the router rejects such requests with a `400` status code, the router error handler for `400` is used
+when set. When your application needs them, e.g. path parameters containing an encoded `/`, you can allow them:
+
+[source,$lang]
+----
+{@link examples.WebExamples#exampleAllowEncodedPathSeparators}
+----
+
+The check is performed when the router receives the request, before any route is matched. The setting of the router
+handling the HTTP server requests therefore applies to all its sub-routers, setting it on a sub-router has no effect.
+
+WARNING: when allowed, a route guarding a path does not protect it against requests using encoded separators, make
+sure such routes do not protect resources served by a handler decoding the path.
+
 == Context data
 
 You can use the context data in the {@link io.vertx.ext.web.RoutingContext} to maintain any data that you

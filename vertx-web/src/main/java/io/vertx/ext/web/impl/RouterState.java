@@ -60,9 +60,10 @@ final class RouterState {
   private final Handler<RoutingContext> uncaughtErrorHandler;
   private final Handler<Router> modifiedHandler;
   private final AllowForwardHeaders allowForward;
+  private final boolean allowEncodedPathSeparators;
   private final Map<String, Object> metadata;
 
-  public RouterState(RouterImpl router, TreeSet<RouteImpl> routes, int orderSequence, Map<Integer, Handler<RoutingContext>> errorHandlers, final Handler<RoutingContext> uncaughtErrorHandler, Handler<Router> modifiedHandler, AllowForwardHeaders allowForward, Map<String, Object> metadata) {
+  public RouterState(RouterImpl router, TreeSet<RouteImpl> routes, int orderSequence, Map<Integer, Handler<RoutingContext>> errorHandlers, final Handler<RoutingContext> uncaughtErrorHandler, Handler<Router> modifiedHandler, AllowForwardHeaders allowForward, boolean allowEncodedPathSeparators, Map<String, Object> metadata) {
     this.router = router;
     this.routes = routes;
     this.orderSequence = orderSequence;
@@ -70,6 +71,7 @@ final class RouterState {
     this.uncaughtErrorHandler = uncaughtErrorHandler;
     this.modifiedHandler = modifiedHandler;
     this.allowForward = allowForward;
+    this.allowEncodedPathSeparators = allowEncodedPathSeparators;
     this.metadata = metadata;
   }
 
@@ -82,6 +84,7 @@ final class RouterState {
       null,
       null,
       AllowForwardHeaders.NONE,
+      false,
       null);
   }
 
@@ -105,6 +108,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
 
     newState.routes.addAll(routes);
@@ -126,6 +130,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -138,6 +143,7 @@ final class RouterState {
       null,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -156,6 +162,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -172,6 +179,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -184,6 +192,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -200,6 +209,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -222,6 +232,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
 
     newState.errorHandlers.put(errorCode, errorHandler);
@@ -237,6 +248,7 @@ final class RouterState {
       errorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -253,6 +265,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
@@ -265,11 +278,29 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       allow,
+      this.allowEncodedPathSeparators,
       this.metadata);
   }
 
   public AllowForwardHeaders getAllowForward() {
     return allowForward;
+  }
+
+  public RouterState setAllowEncodedPathSeparators(boolean allow) {
+    return new RouterState(
+      this.router,
+      this.routes,
+      this.orderSequence,
+      this.errorHandlers,
+      this.uncaughtErrorHandler,
+      this.modifiedHandler,
+      this.allowForward,
+      allow,
+      this.metadata);
+  }
+
+  public boolean isAllowEncodedPathSeparators() {
+    return allowEncodedPathSeparators;
   }
 
   public RouterState putMetadata(String key, Object value) {
@@ -287,6 +318,7 @@ final class RouterState {
       this.uncaughtErrorHandler,
       this.modifiedHandler,
       this.allowForward,
+      this.allowEncodedPathSeparators,
       Collections.unmodifiableMap(metadata));
   }
 
@@ -303,6 +335,7 @@ final class RouterState {
       ", errorHandlers=" + errorHandlers +
       ", modifiedHandler=" + modifiedHandler +
       ", this.allowForward=" + allowForward +
+      ", allowEncodedPathSeparators=" + allowEncodedPathSeparators +
       ", metadata=" + metadata +
       '}';
   }

@@ -95,6 +95,9 @@ public class RoutingContextImpl extends RoutingContextImplBase {
     if (path.charAt(0) != '/') {
       // For compatibility, we return `Not Found` when a path does not start with `/`
       fail(404);
+    } else if (!router.isAllowEncodedPathSeparators() && Utils.hasHiddenPathSeparator(path)) {
+      // route matching does not treat them as separators but handlers might, letting requests bypass route guards
+      fail(400, new VertxException("The request path must not contain an encoded '/' or '\\', or a '\\'", true));
     } else {
       next();
     }

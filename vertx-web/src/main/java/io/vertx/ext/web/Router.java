@@ -444,6 +444,24 @@ public interface Router extends Handler<HttpServerRequest> {
   Router allowForward(AllowForwardHeaders allowForwardHeaders);
 
   /**
+   * Set whether the router accepts request paths containing an encoded {@code /} or {@code \}, single ({@code %2F},
+   * {@code %5C}) or double ({@code %252F}, {@code %255C}) encoded, or a raw {@code \}.
+   * <p>
+   * Route matching does not treat them as path separators, yet a handler decoding the path does, so such paths can
+   * reach a resource without matching the routes guarding it. By default the router rejects them with a {@code 400}
+   * status code, enable them only when the application needs them, e.g. path parameters containing an encoded {@code /}.
+   * <p>
+   * The check is performed when the router receives the request, before any route is matched, so this setting applies
+   * to the router handling the HTTP server requests and to all its sub-routers. Setting it on a sub-router has no
+   * effect.
+   *
+   * @param allow {@code true} to accept such paths, {@code false} (the default) to reject them
+   * @return a reference to this, so the API can be used fluently
+   */
+  @Fluent
+  Router allowEncodedPathSeparators(boolean allow);
+
+  /**
    * Set how the routes of this router match the path of a request, when they declare parameters. The default is
    * {@link MatchingEngine#REGEX_LINEAR}.
    * <p>
