@@ -1800,6 +1800,16 @@ public class WebExamples {
     router.allowForward(AllowForwardHeaders.NONE);
   }
 
+  public void exampleAllowEncodedPathSeparators(Router router) {
+    // accept paths like /repos/vert-x3%2Fvertx-web, the path param is decoded to "vert-x3/vertx-web"
+    router.allowEncodedPathSeparators(true);
+
+    router.get("/repos/:repo").handler(ctx -> {
+      String repo = ctx.pathParam("repo");
+      // look up the repository by its full name
+    });
+  }
+
   public void exampleChainAuthHandler(Router router, AuthenticationHandler authNHandlerA, AuthenticationHandler authNHandlerB, AuthenticationHandler authNHandlerC) {
 
     // Chain will verify (A Or (B And C))

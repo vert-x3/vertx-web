@@ -28,6 +28,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.core.net.HostAndPort;
 import io.vertx.core.net.NetClient;
 import io.vertx.core.net.SocketAddress;
+import io.vertx.ext.web.AllowForwardHeaders;
 import io.vertx.ext.web.Route;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
@@ -799,6 +800,7 @@ public class RouterTest extends WebTestBase {
 
   @Test
   public void testParamEscape2() throws Exception {
+    router.allowEncodedPathSeparators(true);
     router.route("/demo/:abc").handler(rc -> {
       assertEquals("Hello/World!", rc.request().params().get("abc"));
       rc.response().end(rc.request().params().get("abc"));
@@ -808,6 +810,7 @@ public class RouterTest extends WebTestBase {
 
   @Test
   public void testParamEscape3() throws Exception {
+    router.allowEncodedPathSeparators(true);
     router.route("/demo/:abc").handler(rc -> {
       assertEquals("http://www.google.com", rc.request().params().get("abc"));
       rc.response().end(rc.request().params().get("abc"));
@@ -817,11 +820,57 @@ public class RouterTest extends WebTestBase {
 
   @Test
   public void testParamEscape4() throws Exception {
+    router.allowEncodedPathSeparators(true);
     router.route("/:var").handler(rc -> {
       assertEquals("/ping", rc.request().params().get("var"));
       rc.response().end(rc.request().params().get("var"));
     });
     testRequest(HttpMethod.GET, "/%2Fping", 200, "OK", "/ping");
+  }
+
+  @Test
+  public void testEncodedPathSeparatorsRejectedByDefault() throws Exception {
+    router.route("/demo/:abc").handler(rc -> rc.response().end(rc.pathParam("abc")));
+    testRequest(HttpMethod.GET, "/demo/Hello%2FWorld!", 400, "Bad Request");
+    testRequest(HttpMethod.GET, "/demo/Hello%2fWorld!", 400, "Bad Request");
+    testRequest(HttpMethod.GET, "/demo/Hello%5CWorld!", 400, "Bad Request");
+    testRequest(HttpMethod.GET, "/demo/Hello%5cWorld!", 400, "Bad Request");
+    testRequest(HttpMethod.GET, "/demo/Hello\\World!", 400, "Bad Request");
+    testRequest(HttpMethod.GET, "/demo/Hello%252FWorld!", 400, "Bad Request");
+    testRequest(HttpMethod.GET, "/demo/Hello%255CWorld!", 400, "Bad Request");
+    // not a separator
+    testRequest(HttpMethod.GET, "/demo/Hello%25World!", 200, "OK", "Hello%World!");
+    testRequest(HttpMethod.GET, "/demo/Hello%2525%2F", 400, "Bad Request");
+  }
+
+  @Test
+  public void testAllowEncodedPathSeparatorsSurvivesRouterChanges() throws Exception {
+    router.allowEncodedPathSeparators(true);
+    router.route("/initial").handler(rc -> rc.response().end());
+    router.errorHandler(500, rc -> rc.response().setStatusCode(500).end());
+    router.uncaughtErrorHandler(rc -> rc.response().setStatusCode(500).end());
+    router.modifiedHandler(r -> {});
+    router.putMetadata("key", "value");
+    router.allowForward(AllowForwardHeaders.NONE);
+    router.clear();
+    router.route("/demo/:abc").handler(rc -> rc.response().end(rc.pathParam("abc")));
+    testRequest(HttpMethod.GET, "/demo/Hello%2FWorld!", 200, "OK", "Hello/World!");
+  }
+
+  @Test
+  public void testDisallowEncodedPathSeparatorsAgain() throws Exception {
+    router.route("/demo/:abc").handler(rc -> rc.response().end(rc.pathParam("abc")));
+    router.allowEncodedPathSeparators(true);
+    testRequest(HttpMethod.GET, "/demo/Hello%2FWorld!", 200, "OK", "Hello/World!");
+    router.allowEncodedPathSeparators(false);
+    testRequest(HttpMethod.GET, "/demo/Hello%2FWorld!", 400, "Bad Request");
+  }
+
+  @Test
+  public void testEncodedPathSeparatorsRejectionUsesErrorHandler() throws Exception {
+    router.route("/demo/:abc").handler(rc -> rc.response().end(rc.pathParam("abc")));
+    router.errorHandler(400, rc -> rc.response().setStatusCode(400).end("rejected"));
+    testRequest(HttpMethod.GET, "/demo/Hello%2FWorld!", 400, "Bad Request", "rejected");
   }
 
   @Test
