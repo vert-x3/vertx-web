@@ -105,6 +105,36 @@ public class Utils {
     }
   }
 
+  /**
+   * Check whether the request path contains a path separator that route matching does not see: an encoded {@code /}
+   * or {@code \}, single ({@code %2F}, {@code %5C}) or double ({@code %252F}, {@code %255C}) encoded, or a raw
+   * {@code \}. Handlers mapping the path to a resource decode it (the {@code *} path param is decoded once by the
+   * router and once again by such handlers) and treat {@code \} as {@code /}, such a separator would let a request
+   * reach a resource through a path that route guards never matched.
+   *
+   * @param path the request path
+   * @return {@code true} when such a separator is found
+   */
+  public static boolean hasHiddenPathSeparator(String path) {
+    for (int i = 0; i < path.length(); i++) {
+      char c = path.charAt(i);
+      if (c == '\\') {
+        return true;
+      }
+      if (c == '%') {
+        int j = i + 1;
+        // skip the encoded '%' of a double encoded separator
+        if (path.regionMatches(j, "25", 0, 2)) {
+          j += 2;
+        }
+        if (path.regionMatches(true, j, "2F", 0, 2) || path.regionMatches(true, j, "5C", 0, 2)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   public static String pathOffset(String path, RoutingContext context) {
     final Route route = context.currentRoute();
 
