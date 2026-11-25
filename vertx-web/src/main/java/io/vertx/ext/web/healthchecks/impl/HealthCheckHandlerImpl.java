@@ -59,6 +59,10 @@ public class HealthCheckHandlerImpl implements HealthCheckHandler {
 
   @Override
   public void handle(RoutingContext rc) {
+    if (Utils.hasHiddenPathSeparator(rc.normalizedPath())) {
+      rc.fail(400);
+      return;
+    }
     // ensure that we get the right offset to the router, either root or sub-router
     String path = Utils.pathOffset(rc.normalizedPath(), rc);
 

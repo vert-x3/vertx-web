@@ -45,6 +45,10 @@ public class TemplateHandlerImpl implements TemplateHandler {
 
   @Override
   public void handle(RoutingContext context) {
+    if (Utils.hasHiddenPathSeparator(context.normalizedPath())) {
+      context.fail(400);
+      return;
+    }
     String file = Utils.pathOffset(context.normalizedPath(), context);
     file = RFC3986.decodeURIComponent(file, false);
     file = RFC3986.removeDotSegments(file.replace('\\', '/'));
