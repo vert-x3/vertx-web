@@ -18,32 +18,32 @@ public class TemplateHandlerWindowsPathTest extends WebTestBase {
   public void testWildcardRoute() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
     router.route("/templates/*").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/templates/..\\outside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/templates/..\\outside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   @Test
   public void testRegexRoute() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
     router.getWithRegex(".+\\.html").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/..\\outside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/..\\outside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   @Test
   public void testPathParamRoute() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
     router.get("/templates/:name").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/templates/..\\outside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/templates/..\\outside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   @Test
   public void testPathTraversalAttemptWithBackslash() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
     router.getWithRegex(".+\\.html").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/..\\..\\outside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/..\\..\\outside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   private static class RecordingTemplateFileNameEngine implements TemplateEngine {

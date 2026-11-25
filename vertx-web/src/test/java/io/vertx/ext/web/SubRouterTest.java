@@ -795,7 +795,7 @@ public class SubRouterTest extends WebTestBase {
     Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.route("/*").handler(StaticHandler.create());
-    testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 200, "OK", "<html><body>Other page</body></html>");
+    testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 400, "Bad Request");
   }
 
   @Test
@@ -803,7 +803,7 @@ public class SubRouterTest extends WebTestBase {
     Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.getWithRegex(".+\\.html").handler(StaticHandler.create());
-    testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 200, "OK", "<html><body>Other page</body></html>");
+    testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 400, "Bad Request");
   }
 
   @Test
@@ -811,7 +811,7 @@ public class SubRouterTest extends WebTestBase {
     Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.get("/:file").handler(StaticHandler.create());
-    testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 200, "OK", "<html><body>Other page</body></html>");
+    testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 400, "Bad Request");
   }
 
   @Test
@@ -820,8 +820,8 @@ public class SubRouterTest extends WebTestBase {
     Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.route("/*").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   @Test
@@ -830,8 +830,8 @@ public class SubRouterTest extends WebTestBase {
     Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.getWithRegex(".+\\.html").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   @Test
@@ -840,8 +840,8 @@ public class SubRouterTest extends WebTestBase {
     Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.get("/:page").handler(TemplateHandler.create(engine, "templates", "text/html"));
-    testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 200, "OK");
-    assertEquals("templates/outside.html", engine.lastTemplateFileName);
+    testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 400, "Bad Request");
+    assertNull(engine.lastTemplateFileName);
   }
 
   private static class RecordingTemplateFileNameEngine implements TemplateEngine {

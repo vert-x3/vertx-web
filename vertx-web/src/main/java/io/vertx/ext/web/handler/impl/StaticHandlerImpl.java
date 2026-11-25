@@ -156,6 +156,11 @@ public class StaticHandlerImpl implements StaticHandler {
       if (LOG.isTraceEnabled())
         LOG.trace("Not GET or HEAD so ignoring request");
       context.next();
+    } else if (Utils.hasHiddenPathSeparator(context.normalizedPath())) {
+      if (LOG.isTraceEnabled()) {
+        LOG.trace("Encoded or backslash path separator in " + context.normalizedPath() + ", rejecting");
+      }
+      context.fail(400);
     } else {
       if (!request.isEnded()) {
         request.pause();
