@@ -28,7 +28,7 @@ public class StaticHandlerWindowsTest extends WebTestBase {
     router.route("/*").handler(StaticHandler.create("www"));
     // attempt to escape to classpath, given that the handler is mounted on a wildcard,
     // reading the wildcard must return a sanitized path and therefore not allow to escape.
-    testRequest(HttpMethod.GET, "/..\\.htdigest", 404, "Not Found");
+    testRequest(HttpMethod.GET, "/..\\.htdigest", 400, "Bad Request");
   }
 
   @Test
@@ -36,7 +36,7 @@ public class StaticHandlerWindowsTest extends WebTestBase {
     router.clear();
     router.route().handler(StaticHandler.create("www"));
     // attempt to escape to classpath, given that the handler is mounted on a catch all path
-    testRequest(HttpMethod.GET, "/..\\.htdigest", 404, "Not Found");
+    testRequest(HttpMethod.GET, "/..\\.htdigest", 400, "Bad Request");
   }
 
   @Test
@@ -44,7 +44,7 @@ public class StaticHandlerWindowsTest extends WebTestBase {
     router.clear();
     router.routeWithRegex(".*").handler(StaticHandler.create("www"));
     // attempt to escape to classpath, given that the handler is mounted on a regex,
-    testRequest(HttpMethod.GET, "/..\\.htdigest", 404, "Not Found");
+    testRequest(HttpMethod.GET, "/..\\.htdigest", 400, "Bad Request");
   }
 
   @Test
