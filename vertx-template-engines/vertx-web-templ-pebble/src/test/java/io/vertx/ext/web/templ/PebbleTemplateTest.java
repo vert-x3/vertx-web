@@ -17,6 +17,8 @@
 package io.vertx.ext.web.templ;
 
 import io.pebbletemplates.pebble.PebbleEngine;
+import io.pebbletemplates.pebble.attributes.methodaccess.AllowlistMethodAccessValidator;
+import io.pebbletemplates.pebble.attributes.methodaccess.MethodAccessValidator;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.buffer.Buffer;
@@ -101,6 +103,20 @@ public class PebbleTemplateTest {
 
     Buffer render = engine.render(context, "src/test/filesystemtemplates/test-pebble-template6.peb").await();
     assertEquals(templateExpected, normalizeCRLF(render.toString()));
+  }
+
+  @Test
+  public void testDefaultEngineAllowsVertxJsonMethods() throws Exception {
+    // Pebble denies method access by default, the engine must allow the Vert.x JSON types
+    MethodAccessValidator validator = PebbleTemplateEngine.create(vertx)
+      .unwrap()
+      .getEvaluationOptions()
+      .getMethodAccessValidator();
+
+    assertTrue(validator.isMethodAccessAllowed(new JsonArray(), JsonArray.class.getMethod("size")));
+    assertTrue(validator.isMethodAccessAllowed(new JsonObject(), JsonObject.class.getMethod("getString", String.class)));
+    // dangerous methods are still denied
+    assertFalse(validator.isMethodAccessAllowed(new JsonObject(), Object.class.getMethod("getClass")));
   }
 
   @Test
@@ -416,7 +432,14 @@ public class PebbleTemplateTest {
 
   @Test
   public void customBuilderShouldRender() {
-    final TemplateEngine engine = PebbleTemplateEngine.create(vertx, new PebbleEngine.Builder().extension(new TestExtension()).loader(new PebbleVertxLoader(vertx)).build());
+    final TemplateEngine engine = PebbleTemplateEngine.create(vertx, new PebbleEngine.Builder()
+      .extension(new TestExtension())
+      .loader(new PebbleVertxLoader(vertx))
+      .methodAccessValidator(AllowlistMethodAccessValidator.builder()
+        .allowDefaults()
+        .allowTypes(JsonObject.class, JsonArray.class)
+        .build())
+      .build());
 
     final JsonObject context = new JsonObject()
       .put("foo", "badger")

@@ -58,6 +58,24 @@ public interface PebbleTemplateEngine extends TemplateEngine {
   /**
    * Create a template engine using a custom Builder, e.g. if
    * you want use custom Filters or Functions.
+   * <p>
+   * Pebble only allows method calls on a fixed set of JDK types unless the engine is
+   * configured otherwise. A custom engine is used as-is, so it must allow the Vert.x
+   * {@link io.vertx.core.json.JsonObject} and {@link io.vertx.core.json.JsonArray} methods if
+   * templates access them:
+   * <pre>{@code
+   * PebbleEngine pebble = new PebbleEngine.Builder()
+   *   .loader(new PebbleVertxLoader(vertx))
+   *   .methodAccessValidator(AllowlistMethodAccessValidator.builder()
+   *     .allowDefaults()
+   *     .allowTypes(JsonObject.class, JsonArray.class)
+   *     .allowPackages("com.acme.model") // allow your own model classes if needed
+   *     .build())
+   *   .build();
+   * PebbleTemplateEngine engine = PebbleTemplateEngine.create(vertx, pebble);
+   * }</pre>
+   * Engines created by {@link #create(Vertx)} and {@link #create(Vertx, String)} already
+   * configure such a validator.
    *
    * @return the engine
    */
@@ -69,6 +87,9 @@ public interface PebbleTemplateEngine extends TemplateEngine {
   /**
    * Create a template engine using a custom Builder, e.g. if
    * you want use custom Filters or Functions.
+   * <p>
+   * See {@link #create(Vertx, PebbleEngine)} for the method access validator a custom engine
+   * must configure.
    *
    * @return the engine
    */
