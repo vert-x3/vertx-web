@@ -17,10 +17,14 @@
 package io.vertx.ext.web.templ.pebble.impl;
 
 import io.pebbletemplates.pebble.PebbleEngine;
+import io.pebbletemplates.pebble.attributes.methodaccess.AllowlistMethodAccessValidator;
+import io.pebbletemplates.pebble.attributes.methodaccess.MethodAccessValidator;
 import io.pebbletemplates.pebble.template.PebbleTemplate;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.json.JsonArray;
+import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.common.template.CachingTemplateEngine;
 import io.vertx.ext.web.common.template.CachedTemplate;
 import io.vertx.ext.web.templ.pebble.PebbleTemplateEngine;
@@ -35,6 +39,16 @@ import java.util.Map;
  */
 public class PebbleTemplateEngineImpl extends CachingTemplateEngine<PebbleTemplate> implements PebbleTemplateEngine {
 
+  /**
+   * Pebble denies method access by default and only allows a fixed set of JDK types.
+   * Vert.x {@link JsonObject} and {@link JsonArray} are the primary data model of this engine,
+   * so their methods must be explicitly allowed.
+   */
+  private static final MethodAccessValidator DEFAULT_METHOD_ACCESS_VALIDATOR = AllowlistMethodAccessValidator.builder()
+    .allowDefaults()
+    .allowTypes(JsonObject.class, JsonArray.class)
+    .build();
+
   private final PebbleEngine pebbleEngine;
 
   public PebbleTemplateEngineImpl(Vertx vertx, String extension) {
@@ -43,6 +57,7 @@ public class PebbleTemplateEngineImpl extends CachingTemplateEngine<PebbleTempla
       new PebbleEngine.Builder()
         .loader(new PebbleVertxLoader(vertx))
         .extension(new PebbleVertxExtension())
+        .methodAccessValidator(DEFAULT_METHOD_ACCESS_VALIDATOR)
         .cacheActive(false).build());
   }
 
