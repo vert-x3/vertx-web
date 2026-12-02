@@ -426,15 +426,15 @@ public class HttpContext<T> {
 
   private void handleCreateRequest() {
     requestPromise = context.promise();
-    Object body = this.body;
-    if (body != null || "application/json".equals(contentType)) {
-      if (body instanceof MultipartForm) {
+    Object bodyToSend = this.body;
+    if (bodyToSend != null || "application/json".equals(contentType)) {
+      if (bodyToSend instanceof MultipartForm) {
         MultipartFormUpload multipartForm;
         try {
           boolean multipart = "multipart/form-data".equals(contentType);
           HttpPostRequestEncoder.EncoderMode encoderMode = this.request.multipartMixed() ? HttpPostRequestEncoder.EncoderMode.RFC1738 : HttpPostRequestEncoder.EncoderMode.HTML5;
           multipartForm = new MultipartFormUpload(context,  (MultipartForm) this.body, multipart, encoderMode);
-          body = multipartForm;
+          bodyToSend = multipartForm;
         } catch (Exception e) {
           fail(e);
           return;
@@ -443,8 +443,8 @@ public class HttpContext<T> {
           requestOptions.putHeader(header.getKey(), header.getValue());
         }
       }
-      if (body instanceof ReadStream<?>) {
-        ReadStream<Buffer> stream = (ReadStream<Buffer>) body;
+      if (bodyToSend instanceof ReadStream<?>) {
+        ReadStream<Buffer> stream = (ReadStream<Buffer>) bodyToSend;
         Pipe<Buffer> pipe = stream.pipe(); // Shouldn't this be called in an earlier phase ?
         requestPromise.future().onComplete(ar -> {
           if (ar.succeeded()) {
@@ -470,12 +470,12 @@ public class HttpContext<T> {
         });
       } else {
         Buffer buffer;
-        if (body instanceof Buffer) {
-          buffer = (Buffer) body;
-        } else if (body instanceof JsonObject) {
-          buffer = ((JsonObject) body).toBuffer();
+        if (bodyToSend instanceof Buffer) {
+          buffer = (Buffer) bodyToSend;
+        } else if (bodyToSend instanceof JsonObject) {
+          buffer = ((JsonObject) bodyToSend).toBuffer();
         } else {
-          buffer = Json.encodeToBuffer(body);
+          buffer = Json.encodeToBuffer(bodyToSend);
         }
         requestOptions.putHeader(HttpHeaders.CONTENT_LENGTH, "" + buffer.length());
         requestPromise.future().onSuccess(request -> {
