@@ -1,20 +1,21 @@
 package io.vertx.ext.web.codec.impl;
 
+import io.netty.buffer.ByteBuf;
 import io.vertx.codegen.annotations.Nullable;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.internal.buffer.BufferInternal;
+import io.vertx.core.internal.http.ContentDecoder;
+import io.vertx.core.internal.http.FlowController;
 import io.vertx.core.streams.ReadStream;
-import io.vertx.core.streams.WriteStream;
-import io.vertx.ext.web.codec.BodyCodec;
 import io.vertx.ext.web.codec.SseEvent;
-import io.vertx.ext.web.codec.spi.BodyStream;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * A codec for processing and decoding Server Sent Event from streaming HTTP body content .
  */
-public class SseBodyCodec implements BodyCodec<Void> {
+public class SseBodyCodec implements BodyCodecInternal<Void> {
 
   private final Handler<ReadStream<SseEvent>> handler;
   private final int maxDataLines;
@@ -37,13 +38,13 @@ public class SseBodyCodec implements BodyCodec<Void> {
   }
 
   @Override
-  public BodyStream<Void> stream() throws Exception {
+  public ContentDecoder<Future<Void>> decoder() {
     SseBodyStream stream = new SseBodyStream(maxDataLines, maxEventSize);
     handler.handle(stream);
     return stream;
   }
 
-  static class SseBodyStream implements BodyStream<Void>, ReadStream<SseEvent> {
+  static class SseBodyStream implements ContentDecoder<Future<Void>>, ReadStream<SseEvent> {
 
     private static final int LOW_WATERMARK = 1024;
     private static final int HIGH_WATERMARK = 4 * 1024;
@@ -64,9 +65,9 @@ public class SseBodyCodec implements BodyCodec<Void> {
     private boolean skipLf;
     private SseEvent pendingEvent;
     private volatile boolean ended;
-    private Handler<Void> drainHandler;
+    private FlowController flowController;
     private Handler<Throwable> errorHandler;
-    private boolean writeQueueFull;
+    private boolean paused;
     private volatile boolean failed;
     private final Object lock = new Object();
 
@@ -135,18 +136,18 @@ public class SseBodyCodec implements BodyCodec<Void> {
           }
         } catch (Exception e) {
           failed = true;
-          handle(e);
-          handleEnd();
+          notifyError(e);
+          notifyEnd();
           return;
         }
         if (result == null) {
           if (ended) {
-            handleEnd();
+            notifyEnd();
           }
           break;
         }
         if (result.error != null) {
-          handle(result.error);
+          notifyError(result.error);
           continue;
         }
         if (demand.get() == 0L) {
@@ -159,19 +160,19 @@ public class SseBodyCodec implements BodyCodec<Void> {
           h.handle(result.event);
         }
       }
-      Handler<Void> h = null;
+      FlowController fc = null;
       synchronized (lock) {
-        if (writeQueueFull && pending.length() - pendingPos < LOW_WATERMARK) {
-          writeQueueFull = false;
-          h = drainHandler;
+        if (paused && pending.length() - pendingPos < LOW_WATERMARK) {
+          paused = false;
+          fc = flowController;
         }
       }
-      if (h != null) {
-        h.handle(null);
+      if (fc != null) {
+        fc.resume();
       }
     }
 
-    private void handleEnd() {
+    private void notifyEnd() {
       Handler<Void> h = endHandler;
       if (h != null) {
         h.handle(null);
@@ -272,44 +273,44 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     @Override
-    public Future<Void> write(Buffer buffer) {
+    public void init(FlowController flowController) {
+      synchronized (lock) {
+        this.flowController = flowController;
+      }
+    }
+
+    @Override
+    public void handle(ByteBuf chunk) {
       synchronized (lock) {
         compactPending();
-        pending.appendBuffer(buffer);
+        pending.appendBuffer(BufferInternal.buffer(chunk));
       }
       check();
-      return Future.succeededFuture();
-    }
-
-    @Override
-    public boolean writeQueueFull() {
+      FlowController fc = null;
       synchronized (lock) {
         // Only unread input counts toward the queue. The partial line needs more bytes to finish.
-        if (pending.length() - pendingPos >= HIGH_WATERMARK) {
-          writeQueueFull = true;
+        if (!paused && pending.length() - pendingPos >= HIGH_WATERMARK) {
+          paused = true;
+          fc = flowController;
         }
-        return writeQueueFull;
+      }
+      if (fc != null) {
+        fc.pause();
       }
     }
 
     @Override
-    public WriteStream<Buffer> drainHandler(@Nullable Handler<Void> handler) {
-      synchronized (lock) {
-        drainHandler = handler;
-      }
-      return this;
-    }
-
-    @Override
-    public Future<Void> end() {
+    public Future<Void> handleEnd() {
       ended = true;
       check();
       return Future.succeededFuture();
     }
 
     @Override
-    public Future<Void> result() {
-      return Future.succeededFuture();
+    public void handleClose(Throwable cause) {
+      if (cause != null) {
+        notifyError(cause);
+      }
     }
 
     @Override
@@ -318,17 +319,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
       return this;
     }
 
-    @Override
-    public void handle(Throwable throwable) {
+    private void notifyError(Throwable throwable) {
       Handler<Throwable> h = errorHandler;
       if (h != null) {
         h.handle(throwable);
       }
-    }
-
-    @Override
-    public WriteStream<Buffer> setWriteQueueMaxSize(int i) {
-      return this;
     }
 
     private static class ParseResult {
