@@ -903,7 +903,7 @@ public interface RoutingContext {
   @Fluent
   @GenIgnore(PERMITTED_TYPE)
   default RoutingContext lastModified(Instant instant) {
-    response().putHeader(HttpHeaders.LAST_MODIFIED, Utils.formatRFC1123DateTime(instant.toEpochMilli()));
+    response().putHeader(HttpHeaders.LAST_MODIFIED, Utils.formatHttpDate(instant.toEpochMilli()));
     return this;
   }
 
