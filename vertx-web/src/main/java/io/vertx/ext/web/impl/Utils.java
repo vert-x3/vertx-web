@@ -32,6 +32,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 
@@ -59,6 +60,22 @@ public class Utils {
 
   public static String formatRFC1123DateTime(final long time) {
     return DateTimeFormatter.RFC_1123_DATE_TIME.format(Instant.ofEpochMilli(time).atZone(ZONE_GMT));
+  }
+
+  /**
+   * HTTP-date (IMF-fixdate) as defined by RFC 9110 section 5.6.7. Unlike the
+   * mail-oriented {@link DateTimeFormatter#RFC_1123_DATE_TIME}, which formats
+   * days 1 to 9 with a single digit, the day is always 2 digits, e.g.
+   * {@code Sun, 06 Nov 1994 08:49:37 GMT}.
+   */
+  private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.ofPattern("EEE, dd MMM uuuu HH:mm:ss 'GMT'", Locale.US);
+
+  /**
+   * Formats a timestamp for HTTP date header fields, such as {@code Date} or
+   * {@code Last-Modified}, as required by RFC 9110 section 5.6.7.
+   */
+  public static String formatHttpDate(final long time) {
+    return HTTP_DATE.format(Instant.ofEpochMilli(time).atZone(ZONE_GMT));
   }
 
   public static long parseRFC1123DateTime(final String header) {

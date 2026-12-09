@@ -137,7 +137,7 @@ public class StaticHandlerImpl implements StaticHandler {
       // We use cache-control and last-modified
       // We *do not use* etags and expires (since they do the same thing - redundant)
       Utils.addToMapIfAbsent(headers, HttpHeaders.CACHE_CONTROL, "public, immutable, max-age=" + maxAgeSeconds);
-      Utils.addToMapIfAbsent(headers, HttpHeaders.LAST_MODIFIED, Utils.formatRFC1123DateTime(props.lastModifiedTime()));
+      Utils.addToMapIfAbsent(headers, HttpHeaders.LAST_MODIFIED, Utils.formatHttpDate(props.lastModifiedTime()));
       // We send the vary header (for intermediate caches)
       // (assumes that most will turn on compression when using static handler)
       if (sendVaryHeader && request.headers().contains(HttpHeaders.ACCEPT_ENCODING)) {
@@ -145,7 +145,7 @@ public class StaticHandlerImpl implements StaticHandler {
       }
     }
     // date header is mandatory
-    headers.set("date", Utils.formatRFC1123DateTime(System.currentTimeMillis()));
+    headers.set("date", Utils.formatHttpDate(System.currentTimeMillis()));
   }
 
   @Override
