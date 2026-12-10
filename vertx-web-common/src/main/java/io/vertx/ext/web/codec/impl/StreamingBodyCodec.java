@@ -15,16 +15,20 @@
  */
 package io.vertx.ext.web.codec.impl;
 
-import io.vertx.core.*;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.vertx.core.Future;
+import io.vertx.core.VertxException;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.internal.buffer.BufferInternal;
+import io.vertx.core.internal.http.ContentDecoder;
+import io.vertx.core.internal.http.FlowController;
 import io.vertx.core.streams.WriteStream;
-import io.vertx.ext.web.codec.BodyCodec;
-import io.vertx.ext.web.codec.spi.BodyStream;
 
 /**
  * @author <a href="mailto:julien@julienviet.com">Julien Viet</a>
  */
-public class StreamingBodyCodec implements BodyCodec<Void> {
+public class StreamingBodyCodec implements BodyCodecInternal<Void> {
 
   private final WriteStream<Buffer> stream;
   private final boolean close;
@@ -48,7 +52,7 @@ public class StreamingBodyCodec implements BodyCodec<Void> {
   }
 
   @Override
-  public BodyStream<Void> stream() throws Exception {
+  public ContentDecoder<Future<Void>> decoder() throws Exception {
     synchronized (this) {
       if (error != null) {
         if (error instanceof Exception) {
@@ -56,68 +60,58 @@ public class StreamingBodyCodec implements BodyCodec<Void> {
         } else {
           throw new VertxException(error);
         }
-      } else {
-        return new BodyStream<>() {
-
-          final Promise<Void> promise = Promise.promise();
-
-          @Override
-          public Future<Void> result() {
-            return promise.future();
-          }
-
-          @Override
-          public void handle(Throwable cause) {
-            promise.tryFail(cause);
-          }
-
-          @Override
-          public WriteStream<Buffer> exceptionHandler(Handler<Throwable> handler) {
-            stream.exceptionHandler(handler);
-            return this;
-          }
-
-          @Override
-          public Future<Void> write(Buffer data) {
-            return stream.write(data);
-          }
-
-          @Override
-          public Future<Void> end() {
-            if (close) {
-              return stream
-                .end()
-                .onComplete(ar -> {
-                  if (ar.succeeded()) {
-                    promise.tryComplete();
-                  } else {
-                    promise.tryFail(ar.cause());
-                  }
-                });
-            } else {
-              promise.tryComplete();
-              return Future.succeededFuture();
-            }
-          }
-
-          @Override
-          public WriteStream<Buffer> setWriteQueueMaxSize(int maxSize) {
-            stream.setWriteQueueMaxSize(maxSize);
-            return this;
-          }
-
-          @Override
-          public boolean writeQueueFull() {
-            return stream.writeQueueFull();
-          }
-
-          @Override
-          public WriteStream<Buffer> drainHandler(Handler<Void> handler) {
-            stream.drainHandler(handler);
-            return this;
-          }
-        };
       }
     }
+    return new ContentDecoder<>() {
+
+      private FlowController flowController;
+      private Throwable failure;
+
+      @Override
+      public void init(FlowController flowController) {
+        this.flowController = flowController;
+        stream.drainHandler(v -> flowController.resume());
+      }
+
+      @Override
+      public void handle(ByteBuf chunk) {
+        if (failure != null) {
+          return;
+        }
+        ByteBuf copy = Unpooled.buffer(chunk.readableBytes());
+        copy.writeBytes(chunk, chunk.readerIndex(), chunk.readableBytes());
+        stream.write(BufferInternal.buffer(copy)).onFailure(err -> {
+          if (failure == null) {
+            failure = err;
+            flowController.resume();
+          }
+        });
+        if (failure == null && stream.writeQueueFull()) {
+          flowController.pause();
+        }
+      }
+
+      @Override
+      public Future<Void> handleEnd() {
+        Throwable err = failure;
+        if (err == null) {
+          synchronized (StreamingBodyCodec.this) {
+            err = error;
+          }
+        }
+        if (err != null) {
+          return Future.failedFuture(err);
+        }
+        if (close) {
+          return stream.end();
+        } else {
+          return Future.succeededFuture();
+        }
+      }
+
+      @Override
+      public void handleClose(Throwable cause) {
+      }
+    };
   }
 }
