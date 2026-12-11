@@ -16,6 +16,7 @@
 
 package io.vertx.ext.web.tests;
 
+import io.vertx.ext.web.MatchingEngine;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
@@ -56,10 +57,32 @@ public abstract class WebTestBase {
   protected WebClient webClient;
   protected Router router;
 
+  /**
+   * @return the engine of the routers of the test, a test class is extended to run its tests with the other
+   *         engine
+   */
+  protected MatchingEngine matchingEngine() {
+    return MatchingEngine.REGEX_LINEAR;
+  }
+
+  /**
+   * @return whether the virtual hosts of the test are matched in linear time
+   */
+  protected boolean linear() {
+    return matchingEngine() == MatchingEngine.REGEX_LINEAR;
+  }
+
+  /**
+   * @return a new router, configured like the router of the test
+   */
+  protected Router createRouter() {
+    return Router.router(vertx).pathMatching(matchingEngine());
+  }
+
   @BeforeEach
   public void setUp(Vertx vertx) throws Exception {
     this.vertx = vertx;
-    router = Router.router(vertx);
+    router = createRouter();
     server = vertx.createHttpServer(getHttpServerOptions().setMaxFormFields(2048));
     client = vertx.createHttpClient(getHttpClientOptions());
     webClient = WebClient.wrap(client);
