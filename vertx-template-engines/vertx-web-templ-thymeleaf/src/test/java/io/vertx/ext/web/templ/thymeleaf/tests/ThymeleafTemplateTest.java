@@ -198,6 +198,35 @@ public class ThymeleafTemplateTest {
     assertEquals("before", normalizeCRLF(render.toString()));
   }
 
+  @Test
+  public void testLongTextWithSupplementaryCharacter() {
+    TemplateEngine engine = ThymeleafTemplateEngine.create(vertx);
+
+    // text longer than 100 chars is escaped lazily, one char at a time
+    String foo = "a".repeat(100) + " \uD83E\uDD87";
+
+    final JsonObject context = new JsonObject()
+      .put("foo", foo)
+      .put("bar", "fox")
+      .put("context", new JsonObject().put("path", "/test-thymeleaf-template2.html"));
+
+    Buffer render = engine.render(context, "somedir/test-thymeleaf-template2.html").await();
+    final String expected =
+      "<!doctype html>\n" +
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\">\n" +
+        "<head>\n" +
+        "  <meta charset=\"utf-8\">\n" +
+        "</head>\n" +
+        "<body>\n" +
+        "<p>" + foo + "</p>\n" +
+        "<p>fox</p>\n" +
+        "<p>/test-thymeleaf-template2.html</p>\n" +
+        "</body>\n" +
+        "</html>\n";
+
+    assertEquals(expected, normalizeCRLF(render.toString()));
+  }
+
   // For windows testing
   static String normalizeCRLF(String s) {
     return s.replace("\r\n", "\n");
