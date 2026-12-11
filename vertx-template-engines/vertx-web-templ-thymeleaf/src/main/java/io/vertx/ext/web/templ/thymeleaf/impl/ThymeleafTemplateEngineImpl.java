@@ -31,7 +31,7 @@ import org.thymeleaf.templateresource.StringTemplateResource;
 
 import io.vertx.ext.web.templ.thymeleaf.ThymeleafTemplateEngine;
 
-import java.io.Writer;
+import java.io.StringWriter;
 import java.nio.charset.Charset;
 import java.util.Locale;
 import java.util.Map;
@@ -77,27 +77,15 @@ public class ThymeleafTemplateEngineImpl implements ThymeleafTemplateEngine {
 
   @Override
   public Future<Buffer> render(Map<String, Object> context, String templateFile) {
-    Buffer buffer = Buffer.buffer();
+    // Thymeleaf may write a surrogate pair in two calls, so encode the whole output at once
+    StringWriter writer = new StringWriter();
 
     try {
       synchronized (this) {
-        templateEngine.process(templateFile, new WebIContext(context, (String) context.get("lang")), new Writer() {
-          @Override
-          public void write(char[] cbuf, int off, int len) {
-            buffer.appendString(new String(cbuf, off, len));
-          }
-
-          @Override
-          public void flush() {
-          }
-
-          @Override
-          public void close() {
-          }
-        });
+        templateEngine.process(templateFile, new WebIContext(context, (String) context.get("lang")), writer);
       }
 
-      return Future.succeededFuture(buffer);
+      return Future.succeededFuture(Buffer.buffer(writer.toString()));
     } catch (Exception ex) {
       return Future.failedFuture(ex);
     }
