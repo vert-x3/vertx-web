@@ -1580,7 +1580,7 @@ public class RouterTest extends WebTestBase {
   public void testGetRoutesRecursive() throws Exception {
     router.route("/a").handler(rc -> {
     });
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     subRouter.route("/b").handler(rc -> {
     });
     subRouter.route("/c").handler(rc -> {
@@ -2334,7 +2334,7 @@ public class RouterTest extends WebTestBase {
 
   @Test
   public void testSubRouterNPE() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/*").subRouter(subRouter);
 
     testRequest(HttpMethod.GET, "foo", 404, "Not Found");
@@ -2967,7 +2967,7 @@ public class RouterTest extends WebTestBase {
 
   @Test
   public void testVHost() throws Exception {
-    router.route().virtualHost("*.com").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("*.com", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -2979,7 +2979,7 @@ public class RouterTest extends WebTestBase {
 
   @Test
   public void testVHostShouldFail() throws Exception {
-    router.route().virtualHost("*.com").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("*.com", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -3197,7 +3197,7 @@ public class RouterTest extends WebTestBase {
 
     router.clear();
 
-    Router swagger = Router.router(vertx);
+    Router swagger = createRouter();
 
     swagger.route("/swagger/*")
       .handler(RoutingContext::end);
@@ -3248,7 +3248,7 @@ public class RouterTest extends WebTestBase {
   public void testRouterMetadata() throws Exception {
 
     router.putMetadata("parent", "abc");
-    Router sub = Router.router(vertx).putMetadata("sub", "123");
+    Router sub = createRouter().putMetadata("sub", "123");
     sub.route("/metadata")
       .handler(rc -> {
         String subVal = ((RoutingContextInternal) rc).currentRouter().getMetadata("sub");
