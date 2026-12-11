@@ -307,6 +307,11 @@ A parameter is not required to be a path segment. For example path parameters li
 {@link examples.WebExamples#example4_2}
 ----
 
+When a path segment declares several parameters, a parameter captures the longest value that lets the rest of the
+path match. With `/files/:name.:ext`, the path `/files/archive.tar.gz` gives `archive.tar` and `gz`.
+
+Use a regular expression route to split a segment differently.
+
 Note: You can also capture `*` as path param `*`.
 
 == Routing with regular expressions
@@ -324,6 +329,9 @@ Alternatively the regex can be specified when creating the route:
 ----
 {@link examples.WebExamples#example6}
 ----
+
+CAUTION: The router uses a regular expression as provided, see
+<<regular-expression-routes,Regular expression routes>>.
 
 == Capturing path parameters with regular expressions
 
@@ -560,10 +568,32 @@ You can configure that a `Route` will match against the request hostname.
 Request are checked against the `Host` header to a match and patterns allow the usage of `*` wildcards, as for
 example `*.vertx.io` or fully domain names as `www.vertx.io`.
 
+A pattern can declare several wildcards, e.g. `*.*.vertx.io`.
+
+The other chars of a pattern are literals.
+
 [source,$lang]
 ----
 {@link examples.WebExamples#example56}
 ----
+
+A virtual host is matched in linear time.
+
+The virtual host matching of the previous versions can still be used, with
+{@link io.vertx.ext.web.Route#virtualHost(java.lang.String,boolean)}, with `false` as the second argument:
+
+[source,$lang]
+----
+{@link examples.WebExamples#exampleVirtualHostLegacy}
+----
+
+WARNING: This matching is deprecated. It will be removed in Vert.x 6.
+
+It differs from the default on these points:
+
+* It interprets the regular expression operators of a pattern, except `.`.
+* It matches in linear time when a pattern declares a single wildcard. Otherwise the time grows with the square of
+  the length of the host with two wildcards, and with its cube with three.
 
 == Combining routing criteria
 
@@ -573,6 +603,80 @@ You can combine all the above routing criteria in many different ways, for examp
 ----
 {@link examples.WebExamples#example18}
 ----
+
+[[path-matching]]
+== Path matching
+
+Path matching selects a route based on the path of an HTTP request.
+
+Vert.x Web comes with two matching engines, set with {@link io.vertx.ext.web.Router#pathMatching(io.vertx.ext.web.MatchingEngine)}:
+
+- *Linear* (`REGEX_LINEAR`): a new engine that guarantees matching in linear time
+- *Legacy* (`REGEX_LEGACY`): the engine that has existed since Vert.x 3. It usually matches in linear time, but the complexity can
+  grow, e.g. when a path segment declares two parameters
+
+A client can craft a request to make matching as slow as possible. This is a denial of service attack vector known
+as ReDoS.
+
+For example, take the route `/:name.:version.:ext` and a request whose path is a slash, 3000 dots and `/!`.
+
+Such a request does not match the route. Before the linear engine, the router needed about 20 seconds of processing
+time to find out: it tried every way to split the dots between the three parameters.
+
+The _linear_ engine is designed to guarantee the worst-case execution time of matching. It matches in linear time,
+whatever the request: it rejects the request of the example in less than a millisecond.
+
+The router uses the linear engine by default.
+
+[[regular-expression-routes]]
+=== Regular expression routes
+
+A route declared with a regular expression ({@link io.vertx.ext.web.Router#routeWithRegex(java.lang.String)},
+{@link io.vertx.ext.web.Route#pathRegex}) automatically falls back on the legacy engine.
+
+The other routes of the router are not affected.
+
+When you declare such a route, keep its matching linear.
+
+The main source of quadratic, or higher, complexity is two groups of the same path segment that can match the same
+characters, e.g. `/(.+)-(.+)`.
+
+Make each group exclude the character that follows it:
+
+[source,$lang]
+----
+{@link examples.WebExamples#examplePathMatching1}
+----
+
+There is a single way to split the path. Matching remains linear.
+
+=== Legacy engine
+
+The _legacy_ engine is the path matching of the previous versions.
+
+WARNING: The legacy engine is deprecated. It will be removed in Vert.x 6.
+
+Set the engine before declaring the routes:
+
+[source,$lang]
+----
+{@link examples.WebExamples#examplePathMatching2}
+----
+
+The legacy engine matches in linear time when a path declares a single parameter per segment.
+
+Otherwise the time grows with the square of the length of the path with two parameters in a segment, and with its
+cube with three.
+
+The behaviour of the legacy engine also differs from that of the linear engine on these points:
+
+* It interprets the regular expression operators of a path with parameters, except `( ) $ + .`. The linear engine
+  treats them as literals: `/:a[xy]:b` matches `/1[xy]2`.
+* It does not let a trailing `*` capture a line terminator after a parameter. The linear engine does.
+
+NOTE: Lower {@link io.vertx.core.http.HttpServerOptions#setMaxInitialLineLength} to bound the length of the path,
+and {@link io.vertx.core.http.HttpServerOptions#setMaxHeaderSize} to bound the length of the host. This reduces the
+cost of matching with the legacy engine, or with a regular expression you cannot change. It does not make it linear.
 
 == Enabling and disabling routes
 
@@ -1510,6 +1614,14 @@ Here's an example:
 ----
 {@link examples.WebExamples#example41_0_1}
 ----
+
+Allowed origins can also be defined with regular expressions using
+{@link io.vertx.ext.web.handler.CorsHandler#addOriginWithRegex(java.lang.String)}.
+
+CAUTION: The handler uses such a regular expression as provided, against the `Origin` header of every request. The
+client chooses this header. Write the expression as described in
+<<regular-expression-routes,Regular expression routes>>, e.g. `https://[a-z0-9-]+\.example\.com` and not
+`https://.*\..*\.example\.com`. Use static origins when the list is known.
 
 ////
 TODO more CORS docs

@@ -2000,4 +2000,31 @@ public class WebExamples {
           .restore();
       });
   }
+
+  public void examplePathMatching1(Router router) {
+
+    router
+      .routeWithRegex("/flights/(?<from>[^/-]+)-(?<to>[^/-]+)")
+      .handler(ctx -> {
+        // when handling requests to /flights/AMS-SFO will set:
+        String from = ctx.pathParam("from"); // AMS
+        String to = ctx.pathParam("to"); // SFO
+      });
+  }
+
+  @SuppressWarnings("deprecation")
+  public void examplePathMatching2(Vertx vertx) {
+
+    Router router = Router.router(vertx);
+
+    router.pathMatching(MatchingEngine.REGEX_LEGACY);
+
+    router.route("/flights/:from-:to");
+  }
+
+  @SuppressWarnings("deprecation")
+  public void exampleVirtualHostLegacy(Router router) {
+
+    router.route().virtualHost("*.vertx.io", false);
+  }
 }

@@ -41,21 +41,21 @@ public class SubRouterTest extends WebTestBase {
 
   @Test(expected = IllegalStateException.class)
   public void testInvalidMountPoint1() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath").subRouter(subRouter);
   }
 
   @Test(expected = IllegalStateException.class)
   public void testInvalidMountPoint2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath/").subRouter(subRouter);
   }
 
   @Test
   public void testSimple() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath/*").subRouter(subRouter);
 
@@ -73,7 +73,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testTrailingSlash() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath/*").subRouter(subRouter);
 
@@ -91,7 +91,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testMultiple() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -119,7 +119,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testMultiple2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/otherpath1").handler(rc -> rc.response().setStatusMessage(rc.request().path()).end());
 
@@ -156,7 +156,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testChain() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -186,7 +186,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testChain2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/foo/*").handler(rc -> {
       rc.response().setChunked(true);
@@ -225,9 +225,9 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testMultipleSubrouters() throws Exception {
-    Router subRouter1 = Router.router(vertx);
-    Router subRouter2 = Router.router(vertx);
-    Router subRouter3 = Router.router(vertx);
+    Router subRouter1 = createRouter();
+    Router subRouter2 = createRouter();
+    Router subRouter3 = createRouter();
 
     router.route("/foo*").subRouter(subRouter1);
     subRouter1.route("/bar*").subRouter(subRouter2);
@@ -246,7 +246,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testEmptySubrouter() throws Exception {
-    Router subRouter1 = Router.router(vertx);
+    Router subRouter1 = createRouter();
 
     router.route("/foo*").subRouter(subRouter1);
 
@@ -257,9 +257,9 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testSubroutersState() throws Exception {
-    Router subRouter1 = Router.router(vertx);
-    Router subRouter2 = Router.router(vertx);
-    Router subRouter3 = Router.router(vertx);
+    Router subRouter1 = createRouter();
+    Router subRouter2 = createRouter();
+    Router subRouter3 = createRouter();
 
     router.route("/foo/*").handler(rc -> {
       rc.put("key0", "blah0");
@@ -296,7 +296,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testUnhandledRuntimeException() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -309,7 +309,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void tesHandledRuntimeException1() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -328,7 +328,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void tesHandledRuntimeException2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -347,7 +347,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testFailCalled1() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -364,7 +364,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testFailCalled2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/subpath*").subRouter(subRouter);
 
@@ -381,13 +381,13 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testSubRoutePattern() {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/foo/:abc/bar*").subRouter(subRouter);
   }
 
   @Test
   public void testSubRouteRegex() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.routeWithRegex("/foo/.*").handler(subRouter::handleContext).failureHandler(subRouter::handleFailure);
     subRouter.route("/blah").handler(rc -> rc.response().setStatusMessage("sausages").end());
     testRequest(HttpMethod.GET, "/foo/blah", 500, "Internal Server Error");
@@ -396,7 +396,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testRegexInSubRouter() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/api*").subRouter(subRouter);
     subRouter.routeWithRegex("\\/test").handler(rc -> rc.response().setStatusMessage("sausages").end());
     testRequest(HttpMethod.GET, "/api/test", 200, "sausages");
@@ -405,7 +405,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testNormalized1() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/api*").subRouter(subRouter);
     subRouter.route("/foo").handler(rc -> rc.response().setStatusMessage("sausages").end());
     testRequest(HttpMethod.GET, "/api/foo", 200, "sausages");
@@ -417,7 +417,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testNormalized2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/api/*").subRouter(subRouter);
     subRouter.route("/foo").handler(rc -> rc.response().setStatusMessage("sausages").end());
     testRequest(HttpMethod.GET, "/api/foo", 200, "sausages");
@@ -429,7 +429,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testNormalized3() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/api*").subRouter(subRouter);
     subRouter.route("/").handler(rc -> rc.response().setStatusMessage("sausages").end());
     testRequest(HttpMethod.GET, "/api/", 200, "sausages");
@@ -440,7 +440,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testNormalized4() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/api/*").subRouter(subRouter);
     subRouter.route("/").handler(rc -> rc.response().setStatusMessage("sausages").end());
     testRequest(HttpMethod.GET, "/api/", 200, "sausages");
@@ -462,7 +462,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testSimpleWithParams() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.get("/files/:id/info").handler(ctx -> {
       // version is extracted from the root router
@@ -479,7 +479,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test(expected = IllegalStateException.class)
   public void testSubRouterExclusive() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.get("/files/:id/info").handler(ctx -> {
       // version is extracted from the root router
@@ -497,7 +497,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testSubRouterExclusive2() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.get("/files/:id/info").handler(ctx -> {
       // version is extracted from the root router
@@ -515,7 +515,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test(expected = IllegalStateException.class)
   public void testSubRouterDuplicateVariable() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.get("/:id").handler(null);
 
@@ -525,7 +525,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test(expected = IllegalStateException.class)
   public void testSubRouterDuplicateVariableLaterStage() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     router.route("/v/:id*")
       .subRouter(subRouter);
@@ -535,14 +535,14 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testSubRouterWithRegex() {
-    Router router = Router.router(vertx);
+    Router router = createRouter();
     router.getWithRegex("some-regex").handler(null);
     router.route("/*").subRouter(router);
   }
 
   @Test
   public void testStrictSlashSubRouter() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.get("/files/info").handler(ctx -> {
       ctx.response().end();
@@ -555,7 +555,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testMountOnRoot() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.get("/primary").handler(ctx -> {
       ctx.response().setStatusMessage("Hi").end();
@@ -571,7 +571,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testWrongMethodSubRouter() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
 
     subRouter.post("/order/deposit").handler(ctx -> {
       ctx.response().end();
@@ -586,10 +586,10 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testMountMultiLevel() throws Exception {
-    Router routerFirstLevel = Router.router(vertx);
+    Router routerFirstLevel = createRouter();
     router.route("/primary*").subRouter(routerFirstLevel);
 
-    Router routerSecondLevel = Router.router(vertx);
+    Router routerSecondLevel = createRouter();
     routerSecondLevel.get("/").handler(ctx -> {
       ctx.response().setStatusMessage("Hi").end();
     });
@@ -613,13 +613,13 @@ public class SubRouterTest extends WebTestBase {
     //      /secondary -> routerSecondLevel
     //                    /test -> H2
 
-    Router routerFirstLevel = Router.router(vertx);
+    Router routerFirstLevel = createRouter();
     router.route().subRouter(routerFirstLevel);
 
     routerFirstLevel.route("/test")
       .handler(ctx -> ctx.response().setStatusMessage("Hi").end());
 
-    Router routerSecondLevel = Router.router(vertx);
+    Router routerSecondLevel = createRouter();
     routerSecondLevel.route("/test")
       .handler(ctx -> ctx.response().setStatusMessage("H2").end());
     routerFirstLevel.route("/secondary*").subRouter(routerSecondLevel);
@@ -635,7 +635,7 @@ public class SubRouterTest extends WebTestBase {
       final Router router;
 
       ApiHandler(Vertx vertx, Consumer<Router> routerSetup) {
-        router = Router.router(vertx);
+        router = createRouter();
         routerSetup.accept(router);
       }
 
@@ -655,8 +655,8 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testHierarchicalWithParams() throws Exception {
 
-    Router restRouter = Router.router(vertx);
-    Router subRouter = Router.router(vertx);
+    Router restRouter = createRouter();
+    Router subRouter = createRouter();
 
     subRouter.get("/files").handler(ctx -> {
       // version is extracted from the root router
@@ -679,8 +679,8 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testHierarchicalWithParamsInAllRouters() throws Exception {
 
-    Router restRouter = Router.router(vertx);
-    Router subRouter = Router.router(vertx);
+    Router restRouter = createRouter();
+    Router subRouter = createRouter();
 
     subRouter.get("/files/:id").handler(ctx -> {
       // version is extracted from the root router
@@ -705,9 +705,9 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testHierarchicalWithParamsSimple() throws Exception {
 
-    Router restRouter = Router.router(vertx);
-    Router productRouter = Router.router(vertx);
-    Router instanceRouter = Router.router(vertx);
+    Router restRouter = createRouter();
+    Router productRouter = createRouter();
+    Router instanceRouter = createRouter();
 
     router.route("/rest*").subRouter(restRouter);
     restRouter.route("/product*").subRouter(productRouter);
@@ -730,9 +730,9 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testHierarchicalWithParamsSimpleWithDummy() throws Exception {
 
-    Router restRouter = Router.router(vertx);
-    Router productRouter = Router.router(vertx);
-    Router instanceRouter = Router.router(vertx);
+    Router restRouter = createRouter();
+    Router productRouter = createRouter();
+    Router instanceRouter = createRouter();
 
     router.route("/rest*").subRouter(restRouter);
     restRouter.route("/product*").subRouter(productRouter);
@@ -755,9 +755,9 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testSetExceptionHandler() throws Exception {
-    Router restRouter = Router.router(vertx);
-    Router productRouter = Router.router(vertx);
-    Router instanceRouter = Router.router(vertx);
+    Router restRouter = createRouter();
+    Router productRouter = createRouter();
+    Router instanceRouter = createRouter();
 
     router.route("/rest*").subRouter(restRouter);
     restRouter.route("/product*").subRouter(productRouter);
@@ -792,7 +792,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testStaticHandlerEncodedPathTraversalWithWildcardRoute() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.route("/*").handler(StaticHandler.create());
     testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 200, "OK", "<html><body>Other page</body></html>");
@@ -800,7 +800,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testStaticHandlerEncodedPathTraversalWithRegexRoute() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.getWithRegex(".+\\.html").handler(StaticHandler.create());
     testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 200, "OK", "<html><body>Other page</body></html>");
@@ -808,7 +808,7 @@ public class SubRouterTest extends WebTestBase {
 
   @Test
   public void testStaticHandlerEncodedPathTraversalWithPathParamRoute() throws Exception {
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.get("/:file").handler(StaticHandler.create());
     testRequest(HttpMethod.GET, "/sub/%2e%2e%2fotherpage.html", 200, "OK", "<html><body>Other page</body></html>");
@@ -817,7 +817,7 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testTemplateHandlerEncodedPathTraversalWithWildcardRoute() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.route("/*").handler(TemplateHandler.create(engine, "templates", "text/html"));
     testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 200, "OK");
@@ -827,7 +827,7 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testTemplateHandlerEncodedPathTraversalWithRegexRoute() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.getWithRegex(".+\\.html").handler(TemplateHandler.create(engine, "templates", "text/html"));
     testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 200, "OK");
@@ -837,7 +837,7 @@ public class SubRouterTest extends WebTestBase {
   @Test
   public void testTemplateHandlerEncodedPathTraversalWithPathParamRoute() throws Exception {
     RecordingTemplateFileNameEngine engine = new RecordingTemplateFileNameEngine();
-    Router subRouter = Router.router(vertx);
+    Router subRouter = createRouter();
     router.route("/sub/*").subRouter(subRouter);
     subRouter.get("/:page").handler(TemplateHandler.create(engine, "templates", "text/html"));
     testRequest(HttpMethod.GET, "/sub/%2e%2e%2foutside.html", 200, "OK");

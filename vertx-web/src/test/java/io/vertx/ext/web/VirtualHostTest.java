@@ -26,7 +26,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHost() throws Exception {
-    router.route().virtualHost("*.com").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("*.com", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -37,7 +37,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHostPort() throws Exception {
-    router.route().virtualHost("*.com").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("*.com", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -48,7 +48,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHostIPv6Any() throws Exception {
-    router.route().virtualHost("::").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("::", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -59,7 +59,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHostIPv6AnyPort() throws Exception {
-    router.route().virtualHost("::").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("::", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -70,7 +70,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHostIPv6Home() throws Exception {
-    router.route().virtualHost("::1").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("::1", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -81,7 +81,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHostIPv6HomePort() throws Exception {
-    router.route().virtualHost("::1").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("::1", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -92,7 +92,7 @@ public class VirtualHostTest extends WebTestBase {
 
   @Test
   public void testVHostShouldFail() throws Exception {
-    router.route().virtualHost("*.com").handler(ctx -> ctx.response().end());
+    router.route().virtualHost("*.com", linear()).handler(ctx -> ctx.response().end());
 
     router.route().handler(ctx -> ctx.fail(500));
 
@@ -104,10 +104,10 @@ public class VirtualHostTest extends WebTestBase {
   @Test
   public void testVHostSubRouter() throws Exception {
 
-    Router a = Router.router(vertx);
+    Router a = createRouter();
     a.get("/somepath").handler(RoutingContext::end);
 
-    router.route("/*").virtualHost("*.com").subRouter(a);
+    router.route("/*").virtualHost("*.com", linear()).subRouter(a);
     testRequest(new RequestOptions()
       .setServer(SocketAddress.inetSocketAddress(8080, "localhost"))
       .setHost("www.mysite.com")
@@ -116,7 +116,7 @@ public class VirtualHostTest extends WebTestBase {
 
     // Or
 
-    router.route().virtualHost("*.com").subRouter(a);
+    router.route().virtualHost("*.com", linear()).subRouter(a);
     testRequest(new RequestOptions()
       .setServer(SocketAddress.inetSocketAddress(8080, "localhost"))
       .setHost("www.mysite.com")
@@ -124,4 +124,43 @@ public class VirtualHostTest extends WebTestBase {
       .setURI("/somepath"), req -> {}, 200, "OK", null);
   }
 
+
+  @Test
+  public void testSeveralWildcards() throws Exception {
+    router.route().virtualHost("*.*.*.*.example.com", linear()).handler(ctx -> ctx.response().end());
+
+    testRequest(new RequestOptions().setServer(SocketAddress.inetSocketAddress(8080, "localhost"))
+      .setHost("a.b.c.d.example.com")
+      .setPort(80), req -> {}, 200, "OK", null);
+    testRequest(new RequestOptions().setServer(SocketAddress.inetSocketAddress(8080, "localhost"))
+      .setHost("a.b.c.example.com")
+      .setPort(80), req -> {}, 404, "Not Found", null);
+  }
+
+  // A virtual host, then what a host is made of: a prefix, what is repeated, a tail
+  private static final String[][] EXPENSIVE_VIRTUAL_HOSTS = {
+    {"*.example.com", "", "a.", "example.org"},
+    {"*.*.example.com", "", "a.", "example.org"},
+    {"*.*.*.example.com", "", "a.", "example.org"},
+    {"*.*.*.*.example.com", "", "a.", "example.org"},
+    {"*a*a*a.example.com", "", "a", ".example.org"}
+  };
+
+  /**
+   * A host that is expensive to reject when the regex of the hostname pattern backtracks.
+   */
+  @Test
+  public void testExpensiveVirtualHost() throws Exception {
+    for (String[] virtualHost : EXPENSIVE_VIRTUAL_HOSTS) {
+      router.clear();
+      router.route().virtualHost(virtualHost[0], linear()).handler(ctx -> ctx.response().end());
+      String host = PathParamsRoutingTest.generate(matchingEngine() == MatchingEngine.REGEX_LINEAR, virtualHost[1], virtualHost[2], virtualHost[3]);
+      long now = System.currentTimeMillis();
+      testRequest(new RequestOptions().setServer(SocketAddress.inetSocketAddress(8080, "localhost"))
+        .setHost(host)
+        .setPort(80), req -> {}, 404, "Not Found", null);
+      long elapsed = System.currentTimeMillis() - now;
+      assertTrue(virtualHost[0] + " was " + elapsed + " ms", elapsed < 5000);
+    }
+  }
 }
