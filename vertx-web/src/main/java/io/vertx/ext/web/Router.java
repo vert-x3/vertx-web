@@ -417,4 +417,18 @@ public interface Router extends Handler<HttpServerRequest> {
    */
   @Fluent
   Router allowForward(AllowForwardHeaders allowForwardHeaders);
+
+  /**
+   * Set how the routes of this router match the path of a request, when they declare parameters. The default is
+   * {@link MatchingEngine#REGEX_LINEAR}.
+   * <p>
+   * The engine applies to the routes created after it is set, and is not inherited by sub routers. It does not
+   * apply to the regular expressions you provide, e.g. with {@link #routeWithRegex(String)}, nor to virtual hosts,
+   * see {@link Route#virtualHost(String, boolean)}.
+   *
+   * @param engine the engine
+   * @return a reference to this, so the API can be used fluently
+   */
+  @Fluent
+  Router pathMatching(MatchingEngine engine);
 }

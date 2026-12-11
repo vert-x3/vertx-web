@@ -59,12 +59,33 @@ public class WebTestBase extends VertxTestBase {
   @Override
   public void setUp() throws Exception {
     super.setUp();
-    router = Router.router(vertx);
+    router = createRouter();
     server = vertx.createHttpServer(getHttpServerOptions().setMaxFormFields(2048));
     client = vertx.createHttpClient(getHttpClientOptions());
     CountDownLatch latch = new CountDownLatch(1);
     server.requestHandler(router).listen(onSuccess(res -> latch.countDown()));
     awaitLatch(latch);
+  }
+
+  /**
+   * @return the engine of the routers of the test, a subclass runs the tests with the other engine
+   */
+  protected MatchingEngine matchingEngine() {
+    return MatchingEngine.REGEX_LINEAR;
+  }
+
+  /**
+   * @return whether the virtual hosts of the test are matched in linear time
+   */
+  protected boolean linear() {
+    return matchingEngine() == MatchingEngine.REGEX_LINEAR;
+  }
+
+  /**
+   * @return a router matching paths with {@link #matchingEngine()}
+   */
+  protected Router createRouter() {
+    return Router.router(vertx).pathMatching(matchingEngine());
   }
 
   protected HttpServerOptions getHttpServerOptions() {
