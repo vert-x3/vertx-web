@@ -21,6 +21,7 @@ import io.vertx.core.http.HttpMethod;
 import io.vertx.ext.web.Route;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
+import io.vertx.ext.web.impl.regex.RouteRegexBuilder;
 
 import java.util.*;
 import java.util.regex.Matcher;
@@ -68,7 +69,7 @@ public class RouteImpl implements Route {
     setRegex(regex);
   }
 
-  RouteState state() {
+  public RouteState state() {
     return state;
   }
 
@@ -110,13 +111,9 @@ public class RouteImpl implements Route {
   }
 
   @Override
-  public synchronized Route virtualHost(String hostnamePattern) {
-    state = state
-      .setVirtualHostPattern(
-        Pattern.compile(
-          hostnamePattern
-            .replaceAll("\\.", "\\\\.")
-            .replaceAll("[*]", "(.*?)"), Pattern.CASE_INSENSITIVE));
+  public synchronized Route virtualHost(String hostnamePattern, boolean linear) {
+    String regex = RouteRegexBuilder.virtualHostRegex(linear, hostnamePattern);
+    state = state.setVirtualHostPattern(Pattern.compile(regex, Pattern.CASE_INSENSITIVE));
 
     return this;
   }
@@ -324,77 +321,15 @@ public class RouteImpl implements Route {
   }
 
   // Allow end users to select either the regular valid characters or the extender pattern
-  private static final String RE_VAR_NAME = Boolean.getBoolean("io.vertx.web.route.param.extended-pattern") ?
-    "[A-Za-z_$][A-Za-z0-9_$-]*" :
-    "[A-Za-z0-9_]+";
-
-  // Pattern for :<token name> in path, optionally followed by a ::<type> annotation, e.g.: ":id::integer"
-  private static final Pattern RE_TOKEN_SEARCH = Pattern.compile(":(" + RE_VAR_NAME + ")(?:::(" + RE_VAR_NAME + "))?");
-
-  // Known path parameter types, mapped to the regex a path value must match, e.g.: ":id::integer" only matches integers.
-  private static final Map<String, String> TYPE_PATTERNS = Map.of(
-    "integer", "-?\\d+",
-    "number", "-?\\d+(?:\\.\\d+)?",
-    "boolean", "true|false",
-    "uuid", "\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}");
-
   // Pattern for (?<token name>) in path
-  private static final Pattern RE_TOKEN_NAME_SEARCH = Pattern.compile("\\(\\?<(" + RE_VAR_NAME + ")>");
-
-  // intersection of regex chars and https://tools.ietf.org/html/rfc3986#section-3.3
-  private static final Pattern RE_OPERATORS_NO_STAR = Pattern.compile("([\\(\\)\\$\\+\\.])");
+  private static final Pattern RE_TOKEN_NAME_SEARCH = Pattern.compile("\\(\\?<(" + RouteRegexBuilder.PARAM_NAME + ")>");
 
   private synchronized int createPatternRegex(String path) {
-    // escape path from any regex special chars
-    path = RE_OPERATORS_NO_STAR.matcher(path).replaceAll("\\\\$1");
-    // allow usage of * at the end as per documentation
-    if (path.charAt(path.length() - 1) == '*') {
-      path = path.substring(0, path.length() - 1) + "(?<rest>.*)";
-      state = state.setExactPath(false);
-    } else {
-      state = state.setExactPath(true);
-    }
-
-    // We need to search for any :<token name> tokens in the String and replace them with named capture groups
-    Matcher m = RE_TOKEN_SEARCH.matcher(path);
-    StringBuffer sb = new StringBuffer();
-    List<String> groups = new ArrayList<>();
-    int colons = 0;
-    while (m.find()) {
-      String name = m.group(1);
-      String type = m.group(2);
-      StringBuilder replacement = new StringBuilder();
-      if (type == null) {
-        appendNamedGroup(replacement, groups, name, "[^/]+");
-        colons += 1;
-      } else {
-        String typePattern = TYPE_PATTERNS.get(type);
-        if (typePattern == null) {
-          throw new IllegalArgumentException("Unknown path parameter type: " + type + ". Known types: " + TYPE_PATTERNS.keySet());
-        }
-        // a typed param, e.g.: ":id::integer"
-        appendNamedGroup(replacement, groups, name, typePattern);
-        colons += 3; // 1 for :name, 2 for ::type
-      }
-      m.appendReplacement(sb, Matcher.quoteReplacement(replacement.toString()));
-    }
-    m.appendTail(sb);
-    if (state.isExactPath() && !state.isPathEndsWithSlash()) {
-      sb.append("/?");
-    }
-    path = sb.toString();
-
-    state = state.setGroups(groups);
-    state = state.setPattern(Pattern.compile(path));
-    return colons;
-  }
-
-  private static void appendNamedGroup(StringBuilder sb, List<String> groups, String name, String pattern) {
-    if (groups.contains(name)) {
-      throw new IllegalArgumentException("Cannot use identifier " + name + " more than once in pattern string");
-    }
-    sb.append("(?<p").append(groups.size()).append('>').append(pattern).append(')');
-    groups.add(name);
+    RouteRegexBuilder builder = RouteRegexBuilder.create(router.getPathMatching());
+    String regex = builder.pathRegex(path);
+    state = state.setGroups(builder.groups());
+    state = state.setPattern(Pattern.compile(regex));
+    return builder.colons();
   }
 
   private void checkPath(String path) {
@@ -433,16 +368,11 @@ public class RouteImpl implements Route {
       // it will not generate a pattern, it will only verify if the paths do not contain
       // colliding parameter names with the mount path
 
-      // escape path from any regex special chars
-      combinedPath = RE_OPERATORS_NO_STAR
-        .matcher(state.getPath() + (state.isPathEndsWithSlash() ? route.getPath().substring(1) : route.getPath()))
-        .replaceAll("\\\\$1");
+      combinedPath = state.getPath() + (state.isPathEndsWithSlash() ? route.getPath().substring(1) : route.getPath());
 
       // We need to search for any :<token name> tokens in the String
-      Matcher m = RE_TOKEN_SEARCH.matcher(combinedPath);
       Set<String> groups = new HashSet<>();
-      while (m.find()) {
-        String name = m.group(1);
+      for (String name : RouteRegexBuilder.paramNames(combinedPath)) {
         if (!groups.add(name)) {
           throw new IllegalStateException("Cannot use identifier :" + name + " more than once in pattern string");
         }
