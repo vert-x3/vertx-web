@@ -53,6 +53,10 @@ public interface CorsHandler extends SecurityPolicyHandler {
   /**
    * Set the list of allowed regex origins.
    * A regex origin is a pattern that should match the format {@code <scheme> "://" <hostname> [ ":" <port> ]}.
+   * <p>
+   * The regex is used as provided, against the {@code Origin} header of every request, which is chosen by the
+   * client: when several of its parts can match the same characters, a long value that almost matches blocks the
+   * event loop.
    * @param origins the well formatted regex origin list
    * @return self
    */
@@ -62,6 +66,10 @@ public interface CorsHandler extends SecurityPolicyHandler {
   /**
    * Add a regex origin to the list of allowed Origins.
    * A regex origin is a pattern that should match the format {@code <scheme> "://" <hostname> [ ":" <port> ]}.
+   * <p>
+   * The regex is used as provided, against the {@code Origin} header of every request, which is chosen by the
+   * client: when several of its parts can match the same characters, a long value that almost matches blocks the
+   * event loop.
    * @param origin the well formatted static origin
    * @return self
    */

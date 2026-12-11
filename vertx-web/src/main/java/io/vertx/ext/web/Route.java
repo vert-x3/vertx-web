@@ -103,12 +103,32 @@ public interface Route {
 
   /**
    * Add a virtual host filter for this route.
+   * <p>
+   * In the pattern, {@code *} matches any sequence of chars, e.g. {@code *.example.com}. The other chars are
+   * literals.
    *
    * @param hostnamePattern the hostname pattern that should match {@code Host} header of the requests
    * @return a reference to this, so the API can be used fluently
    */
   @Fluent
-  Route virtualHost(String hostnamePattern);
+  default Route virtualHost(String hostnamePattern) {
+    return virtualHost(hostnamePattern, true);
+  }
+
+  /**
+   * Like {@link #virtualHost(String)}, choosing how the host of a request is matched.
+   * <p>
+   * When {@code linear} is {@code false}, the pattern is turned into a regular expression as in the previous
+   * versions: only the dots are escaped, and rejecting a host can take a time which is polynomial in its length when
+   * the pattern has several wildcards. This is deprecated and will be removed in Vert.x 6.
+   *
+   * @param hostnamePattern the hostname pattern that should match {@code Host} header of the requests
+   * @param linear whether a host is matched in a time proportional to its length, {@link #virtualHost(String)} uses
+   *               {@code true}
+   * @return a reference to this, so the API can be used fluently
+   */
+  @Fluent
+  Route virtualHost(String hostnamePattern, boolean linear);
 
   /**
    * Specify the order for this route. The router tests routes in that order.

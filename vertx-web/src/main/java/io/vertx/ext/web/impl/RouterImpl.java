@@ -23,6 +23,7 @@ import io.vertx.core.http.HttpServerRequest;
 import io.vertx.core.internal.logging.Logger;
 import io.vertx.core.internal.logging.LoggerFactory;
 import io.vertx.ext.web.AllowForwardHeaders;
+import io.vertx.ext.web.MatchingEngine;
 import io.vertx.ext.web.Route;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
@@ -41,6 +42,9 @@ public class RouterImpl implements Router {
   private final Vertx vertx;
 
   private volatile RouterState state;
+
+  // Read by a route when it generates its regex
+  private volatile MatchingEngine pathMatching = MatchingEngine.REGEX_LINEAR;
 
   public RouterImpl(Vertx vertx) {
     this.vertx = vertx;
@@ -304,6 +308,16 @@ public class RouterImpl implements Router {
 
   public AllowForwardHeaders getAllowForward() {
     return state.getAllowForward();
+  }
+
+  @Override
+  public Router pathMatching(MatchingEngine engine) {
+    pathMatching = Objects.requireNonNull(engine);
+    return this;
+  }
+
+  public MatchingEngine getPathMatching() {
+    return pathMatching;
   }
 
   @Override
