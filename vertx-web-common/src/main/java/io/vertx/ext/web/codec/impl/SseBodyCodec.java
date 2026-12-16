@@ -397,7 +397,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     SseEventBuilder data(String data) {
-      if (this.data.length() > 0) {
+      // The spec appends the value followed by a LF to the data buffer, then removes the last LF when
+      // the event is dispatched: this is equivalent to separating the values of the data lines with a
+      // LF. The separator depends on a previous data line having been read, not on the buffer being
+      // non-empty, since a data line can have an empty value.
+      if (hasData) {
         this.data.append('\n');
       }
       this.data.append(data);
@@ -498,12 +502,9 @@ public class SseBodyCodec implements BodyCodec<Void> {
       if (!hasData) {
         return null;
       }
-      String dataStr = this.data.toString();
-      // Remove trailing LF if present (SSE spec requirement)
-      if (dataStr.endsWith("\n")) {
-        dataStr = dataStr.substring(0, dataStr.length() - 1);
-      }
-      return new SseEvent(this.id, this.event, dataStr, this.retry);
+      // The values are joined without a trailing LF (see data(String)), so there is no LF to remove:
+      // a trailing LF here comes from an empty last data line and must be kept.
+      return new SseEvent(this.id, this.event, this.data.toString(), this.retry);
     }
   }
 }
