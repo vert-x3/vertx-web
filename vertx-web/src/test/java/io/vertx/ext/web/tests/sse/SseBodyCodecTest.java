@@ -63,6 +63,59 @@ public class SseBodyCodecTest {
   }
 
   @Test
+  public void testByteOrderMarkSplitByteByByte() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();
+    for (byte b : new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}) {
+      stream.write(Buffer.buffer(new byte[] {b})).await();
+      assertEquals(0, events.size());
+    }
+    stream.write(Buffer.buffer("data: x\n\n")).await();
+    assertEquals(1, events.size());
+    assertEquals("x", events.get(0).data());
+  }
+
+  @Test
+  public void testPartialByteOrderMarkMismatchIsNotStripped() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();
+    stream.write(Buffer.buffer(new byte[] {(byte) 0xEF, (byte) 0xBB})).await();
+    stream.write(Buffer.buffer("data: x\n\ndata: y\n\n")).await();
+    // The first line keeps the stray bytes, so its data field is unknown and ignored.
+    assertEquals(2, events.size());
+    assertEquals("", events.get(0).data());
+    assertEquals("y", events.get(1).data());
+  }
+
+  @Test
+  public void testStreamEndingMidByteOrderMark() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    AtomicReference<Boolean> ended = new AtomicReference<>(false);
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> {
+      s.handler(events::add);
+      s.endHandler(v -> ended.set(true));
+    }).stream();
+    stream.write(Buffer.buffer(new byte[] {(byte) 0xEF, (byte) 0xBB})).await();
+    assertEquals(false, ended.get());
+    stream.end().await();
+    assertEquals(0, events.size());
+    assertEquals(true, ended.get());
+  }
+
+  @Test
+  public void testByteOrderMarkNotAtStartIsNotStripped() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();
+    stream.write(Buffer.buffer("data: x\n\n")
+      .appendBytes(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF})
+      .appendString("data: y\n\ndata: z\n\n")).await();
+    assertEquals(3, events.size());
+    assertEquals("x", events.get(0).data());
+    assertEquals("", events.get(1).data());
+    assertEquals("z", events.get(2).data());
+  }
+
+  @Test
   public void testEmptyEventTypeDefaultsToMessage() throws Exception {
     List<SseEvent> events = new ArrayList<>();
     BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();

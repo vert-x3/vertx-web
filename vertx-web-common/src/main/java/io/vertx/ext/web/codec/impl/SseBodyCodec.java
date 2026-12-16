@@ -45,6 +45,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
 
   static class SseBodyStream implements BodyStream<Void>, ReadStream<SseEvent> {
 
+    private static final byte[] BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
     private static final int LOW_WATERMARK = 1024;
     private static final int HIGH_WATERMARK = 4 * 1024;
 
@@ -181,16 +182,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
 
     private ParseResult nextResult() {
       if (!bomChecked) {
-        // Strip one leading UTF-8 byte order mark, waiting for more bytes if it may be split.
-        byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
-        int available = Math.min(pending.length() - pendingPos, bom.length);
-        int matched = 0;
-        while (matched < available && pending.getByte(pendingPos + matched) == bom[matched]) {
-          matched++;
-        }
-        if (matched == bom.length) {
-          pendingPos += bom.length;
-        } else if (matched == available && available < bom.length && !ended) {
+        int matched = matchBom();
+        if (matched == BOM.length) {
+          pendingPos += BOM.length;
+        } else if (matched == pending.length() - pendingPos && !ended) {
+          // Every byte so far could still be the start of a byte order mark.
           return null;
         }
         bomChecked = true;
@@ -204,6 +200,15 @@ public class SseBodyCodec implements BodyCodec<Void> {
       }
       compactPending();
       return null;
+    }
+
+    private int matchBom() {
+      int available = Math.min(pending.length() - pendingPos, BOM.length);
+      int matched = 0;
+      while (matched < available && pending.getByte(pendingPos + matched) == BOM[matched]) {
+        matched++;
+      }
+      return matched;
     }
 
     private ParseResult processByte(byte b) {
@@ -380,7 +385,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     SseEventBuilder event(String event) {
-      this.event = event.isEmpty() ? "message" : event;
+      this.event = event;
       return this;
     }
 
@@ -419,7 +424,8 @@ public class SseBodyCodec implements BodyCodec<Void> {
       // Field names must be compared literally, with no case folding performed.
       switch (field) {
         case "event":
-          event(value);
+          // An empty value resets the event type to the default.
+          event(value.isEmpty() ? "message" : value);
           break;
         case "data":
           data(value);
