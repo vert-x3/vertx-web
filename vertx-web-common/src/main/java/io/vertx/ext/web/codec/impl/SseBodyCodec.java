@@ -252,11 +252,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
       discardedLineHasContent = line.length() > 0;
       discarding = true;
       line = Buffer.buffer();
-      eventBuilder = new SseEventBuilder();
+      eventBuilder = eventBuilder.next();
     }
 
     private void resetEvent() {
-      eventBuilder = new SseEventBuilder();
+      eventBuilder = eventBuilder.next();
       line = Buffer.buffer();
       eventSize = 0;
       dataLines = 0;
@@ -353,10 +353,19 @@ public class SseBodyCodec implements BodyCodec<Void> {
 
   private static class SseEventBuilder {
 
+    // The SSE "last event ID buffer": unlike the other fields it is not reset when an event is
+    // dispatched, an id stays in effect for the following events until another id field replaces it.
     private String id;
     private String event = "message";
     private StringBuilder data = new StringBuilder();
     private int retry;
+
+    /**
+     * @return a builder for the next event of the stream, keeping the last event id
+     */
+    SseEventBuilder next() {
+      return new SseEventBuilder().id(id);
+    }
 
     SseEventBuilder id(String id) {
       this.id = id;
