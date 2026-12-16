@@ -84,7 +84,11 @@ public class SseClientTest {
           req.response().end();
           break;
         case "/no-data-blocks":
-          req.response().write(": keep-alive\n\nevent: foo\n\nid: 7\n\nretry: 5000\n\nid: a\u0000b\ndata: x\n\n");
+          req.response().write(": keep-alive\n\nevent: foo\n\nid: 7\n\nretry: 5000\n\ndata: x\n\n");
+          req.response().end();
+          break;
+        case "/null-id":
+          req.response().write("id: a\u0000b\ndata: x\n\nid: 7\ndata: y\n\n");
           req.response().end();
           break;
         case "/retry":
@@ -235,20 +239,36 @@ public class SseClientTest {
 
   @Test
   @Timeout(value = 10, unit = TimeUnit.SECONDS)
-  public void testBlocksWithoutDataAndNullId(Checkpoint checkpoint) throws Exception {
+  public void testBlocksWithoutDataAreNotDispatched(Checkpoint checkpoint) throws Exception {
     final List<SseEvent> events = new ArrayList<>();
 
     client.get("/no-data-blocks").as(BodyCodec.sseStream(stream -> {
       stream.handler(events::add);
-      stream.endHandler(v -> {
-        assertEquals(1, events.size());
-        assertEquals("x", events.get(0).data());
-        assertNull(events.get(0).id());
-        checkpoint.flag();
-      });
+      stream.endHandler(v -> checkpoint.flag());
     }))
       .send()
       .await();
+
+    assertEquals(1, events.size());
+    assertEquals("x", events.get(0).data());
+    assertEquals("message", events.get(0).event());
+  }
+
+  @Test
+  @Timeout(value = 10, unit = TimeUnit.SECONDS)
+  public void testIdWithNullIsIgnored(Checkpoint checkpoint) throws Exception {
+    final List<SseEvent> events = new ArrayList<>();
+
+    client.get("/null-id").as(BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+      stream.endHandler(v -> checkpoint.flag());
+    }))
+      .send()
+      .await();
+
+    assertEquals(2, events.size());
+    assertNull(events.get(0).id());
+    assertEquals("7", events.get(1).id());
   }
 
   @Test
