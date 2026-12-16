@@ -216,12 +216,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
             resetEvent();
           }
         } else if (line.length() == 0) {
-          SseEvent event = eventBuilder.hasData ? eventBuilder.build() : null;
+          // A block without a data field is not dispatched
+          boolean dispatch = eventBuilder.hasData;
+          SseEvent event = dispatch ? eventBuilder.build() : null;
           resetEvent();
-          if (event == null) {
-            return result;
-          }
-          return ParseResult.event(event);
+          return dispatch ? ParseResult.event(event) : result;
         } else {
           String value = line.toString("UTF-8");
           line = Buffer.buffer();
