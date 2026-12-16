@@ -555,6 +555,32 @@ public class SseBodyCodecTest {
   }
 
   @Test
+  public void testEmptyDataLinesAtStartOrEnd() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    // Each data line contributes its value followed by a LF, the last LF is removed on dispatch
+    stream.write(Buffer.buffer(
+      "data:\ndata: x\n\n" +
+      "data: a\ndata:\n\n" +
+      "data:\ndata:\n\n" +
+      "data:\ndata: a\ndata:\n\n" +
+      "data: a\ndata: \n\n")).await();
+
+    assertEquals(5, events.size());
+    assertEquals("\nx", events.get(0).data());
+    assertEquals("a\n", events.get(1).data());
+    assertEquals("\n", events.get(2).data());
+    assertEquals("\na\n", events.get(3).data());
+    assertEquals("a\n", events.get(4).data());
+  }
+
+  @Test
   public void testDataFieldWithActualNewlines() throws Exception {
     List<SseEvent> events = new ArrayList<>();
 
