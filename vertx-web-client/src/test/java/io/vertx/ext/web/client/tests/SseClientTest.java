@@ -378,17 +378,34 @@ public class SseClientTest {
   public void testExceptionHandler(Checkpoint checkpoint) throws Exception {
     final List<Throwable> exceptions = new ArrayList<>();
 
-    client.get("/invalid-retry").as(BodyCodec.sseStream(stream -> {
-      stream.handler(event -> {
-        // This might or might not be called depending on when the parser fails
-      });
+    client.get("/multiline-data").as(BodyCodec.sseStream(stream -> {
+      stream.handler(event -> fail("The event exceeding the data lines limit should be discarded"));
       stream.exceptionHandler(exceptions::add);
       stream.endHandler(v -> {
         assertEquals(1, exceptions.size(), "Expected one exception");
-        assertTrue(exceptions.get(0) instanceof RuntimeException, "Expected a RuntimeException");
-        assertTrue(exceptions.get(0).getMessage().contains("Invalid \"retry\" value"));
-        assertNotNull(exceptions.get(0).getCause(), "Expected a cause for the exception");
-        assertTrue(exceptions.get(0).getCause() instanceof NumberFormatException, "Expected cause to be a NumberFormatException");
+        assertTrue(exceptions.get(0) instanceof IllegalStateException, "Expected an IllegalStateException");
+        assertTrue(exceptions.get(0).getMessage().contains("maximum number of data lines"));
+        checkpoint.flag();
+      });
+    }, 1, -1))
+      .send()
+      .await();
+  }
+
+  @Test
+  @Timeout(value = 10, unit = TimeUnit.SECONDS)
+  public void testInvalidRetryIsIgnored(Checkpoint checkpoint) throws Exception {
+    final List<SseEvent> events = new ArrayList<>();
+    final List<Throwable> exceptions = new ArrayList<>();
+
+    client.get("/invalid-retry").as(BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+      stream.exceptionHandler(exceptions::add);
+      stream.endHandler(v -> {
+        assertEquals(List.of(), exceptions);
+        assertEquals(1, events.size());
+        assertEquals("test", events.get(0).data());
+        assertEquals(0, events.get(0).retry());
         checkpoint.flag();
       });
     }))
