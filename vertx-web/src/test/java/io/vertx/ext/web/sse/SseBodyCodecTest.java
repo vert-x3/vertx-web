@@ -84,6 +84,59 @@ public class SseBodyCodecTest extends VertxTestBase {
   }
 
   @Test
+  public void testIdStaysInEffectForLaterEvents() {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = stream(codec);
+
+    stream.write(Buffer.buffer(
+      "id: 42\ndata: first\n\n" +
+      "data: second\n\n" +
+      "id: 43\ndata: third\n\n" +
+      "data: fourth\n\n" +
+      "id\ndata: fifth\n\n" +
+      "data: sixth\n\n"));
+
+    assertEquals(6, events.size());
+    assertEquals("42", events.get(0).id());
+    assertEquals("42", events.get(1).id());
+    assertEquals("43", events.get(2).id());
+    assertEquals("43", events.get(3).id());
+    // An empty id field resets the last event id
+    assertEquals("", events.get(4).id());
+    assertEquals("", events.get(5).id());
+  }
+
+  @Test
+  public void testIdStaysInEffectAfterDiscardedEvent() {
+    List<SseEvent> events = new ArrayList<>();
+    List<Throwable> errors = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+      stream.exceptionHandler(errors::add);
+    }, 1, -1);
+
+    BodyStream<Void> stream = stream(codec);
+
+    // The id line is read before the event goes over the data lines limit
+    stream.write(Buffer.buffer(
+      "id: 42\ndata: first\n\n" +
+      "id: 43\ndata: a\ndata: b\n\n" +
+      "data: last\n\n"));
+
+    assertEquals(1, errors.size());
+    assertEquals(2, events.size());
+    assertEquals("42", events.get(0).id());
+    assertEquals("last", events.get(1).data());
+    assertEquals("43", events.get(1).id());
+  }
+
+  @Test
   public void testRetryField() {
     List<SseEvent> events = new ArrayList<>();
 
