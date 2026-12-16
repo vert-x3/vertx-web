@@ -201,6 +201,63 @@ public class SseBodyCodecTest extends VertxTestBase {
   }
 
   @Test
+  public void testByteOrderMarkAtStreamStartIsIgnored() {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = stream(codec);
+
+    // The BOM is split across writes, a BOM later in the stream is not ignored and makes the field unknown
+    stream.write(Buffer.buffer().appendByte((byte) 0xEF));
+    stream.write(Buffer.buffer().appendByte((byte) 0xBB).appendByte((byte) 0xBF).appendString("data: a\r\n\r\n"));
+    stream.write(Buffer.buffer("\uFEFFdata: b\ndata: c\n\n"));
+
+    assertEquals(2, events.size());
+    assertEquals("a", events.get(0).data());
+    assertEquals("c", events.get(1).data());
+  }
+
+  @Test
+  public void testOnlyOneByteOrderMarkIsIgnored() {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = stream(codec);
+
+    stream.write(Buffer.buffer("\uFEFF\uFEFFdata: a\n\ndata: b\n\n"));
+
+    assertEquals(1, events.size());
+    assertEquals("b", events.get(0).data());
+  }
+
+  @Test
+  public void testEmptyEventTypeIsMessage() {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = stream(codec);
+
+    stream.write(Buffer.buffer(
+      "event:\ndata: a\n\n" +
+      "event: foo\nevent:\ndata: b\n\n" +
+      "event\ndata: c\n\n"));
+
+    assertEquals(3, events.size());
+    assertEquals("message", events.get(0).event());
+    assertEquals("message", events.get(1).event());
+    assertEquals("message", events.get(2).event());
+  }
+
+  @Test
   public void testRetryField() {
     List<SseEvent> events = new ArrayList<>();
 
