@@ -6,7 +6,6 @@ import io.vertx.core.streams.ReadStream;
 import io.vertx.ext.web.codec.BodyCodec;
 import io.vertx.ext.web.codec.SseEvent;
 import io.vertx.ext.web.codec.spi.BodyStream;
-import io.vertx.junit5.Checkpoint;
 import io.vertx.junit5.VertxTest;
 import org.junit.jupiter.api.Test;
 
@@ -91,21 +90,35 @@ public class SseBodyCodecTest {
   }
 
   @Test
-  public void testInvalidRetryField(Checkpoint checkpoint) throws Exception {
-    AtomicReference<Throwable> caught = new AtomicReference<>();
+  public void testInvalidRetryFieldIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    List<Throwable> errors = new ArrayList<>();
     BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
-      stream.handler(evt -> fail("Should not receive event"));
-      stream.exceptionHandler(err -> {
-        caught.set(err);
-        assertNotNull(caught.get());
-        assertTrue(caught.get().getMessage().contains("Invalid \"retry\" value"));
-        checkpoint.flag();
-      });
+      stream.handler(events::add);
+      stream.exceptionHandler(errors::add);
     });
 
     BodyStream<Void> stream = codec.stream();
-    Buffer data = Buffer.buffer("retry: invalid\ndata: test\n\n");
-    stream.write(data);
+    // Only ASCII digits are a valid retry value, anything else is ignored (including overflowing values)
+    stream.write(Buffer.buffer(
+      "retry: invalid\ndata: a\n\n" +
+      "retry: -5\ndata: b\n\n" +
+      "retry: +5\ndata: c\n\n" +
+      "retry: 5 \ndata: d\n\n" +
+      "retry\ndata: e\n\n" +
+      "retry: ٥\ndata: f\n\n" +
+      "retry: 99999999999\ndata: g\n\n" +
+      "retry: 3000\nretry: oops\ndata: h\n\n")).await();
+
+    assertEquals(List.of(), errors);
+    assertEquals(8, events.size());
+    for (int i = 0; i < 7; i++) {
+      assertEquals(String.valueOf((char) ('a' + i)), events.get(i).data());
+      assertEquals(0, events.get(i).retry());
+    }
+    // A later invalid retry does not override a previous valid one
+    assertEquals("h", events.get(7).data());
+    assertEquals(3000, events.get(7).retry());
   }
 
   @Test
