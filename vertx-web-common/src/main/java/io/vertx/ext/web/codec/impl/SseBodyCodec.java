@@ -216,8 +216,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
             resetEvent();
           }
         } else if (line.length() == 0) {
-          SseEvent event = eventBuilder.build();
+          SseEvent event = eventBuilder.hasData ? eventBuilder.build() : null;
           resetEvent();
+          if (event == null) {
+            return result;
+          }
           return ParseResult.event(event);
         } else {
           String value = line.toString("UTF-8");
@@ -357,9 +360,13 @@ public class SseBodyCodec implements BodyCodec<Void> {
     private String event = "message";
     private StringBuilder data = new StringBuilder();
     private int retry;
+    private boolean hasData;
 
     SseEventBuilder id(String id) {
-      this.id = id;
+      // A value containing U+0000 NULL must be ignored.
+      if (id.indexOf('\u0000') == -1) {
+        this.id = id;
+      }
       return this;
     }
 
@@ -369,6 +376,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     SseEventBuilder data(String data) {
+      this.hasData = true;
       if (this.data.length() > 0) {
         this.data.append('\n');
       }

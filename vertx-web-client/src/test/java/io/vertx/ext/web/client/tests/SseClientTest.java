@@ -83,6 +83,10 @@ public class SseClientTest {
           req.response().write(": this is a comment\ndata: test data\n\n");
           req.response().end();
           break;
+        case "/no-data-blocks":
+          req.response().write(": keep-alive\n\nevent: foo\n\nid: 7\n\nretry: 5000\n\nid: a\u0000b\ndata: x\n\n");
+          req.response().end();
+          break;
         case "/retry":
           req.response().write("retry: 5000\ndata: test\n\n");
           req.response().end();
@@ -222,6 +226,24 @@ public class SseClientTest {
       stream.endHandler(v -> {
         assertEquals(1, events.size());
         assertEquals("test data", events.get(0).data());
+        checkpoint.flag();
+      });
+    }))
+      .send()
+      .await();
+  }
+
+  @Test
+  @Timeout(value = 10, unit = TimeUnit.SECONDS)
+  public void testBlocksWithoutDataAndNullId(Checkpoint checkpoint) throws Exception {
+    final List<SseEvent> events = new ArrayList<>();
+
+    client.get("/no-data-blocks").as(BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+      stream.endHandler(v -> {
+        assertEquals(1, events.size());
+        assertEquals("x", events.get(0).data());
+        assertNull(events.get(0).id());
         checkpoint.flag();
       });
     }))
