@@ -430,16 +430,46 @@ public class SseBodyCodec implements BodyCodec<Void> {
           // If the field value consists of only ASCII digits, then interpret the field value as an
           // integer in base ten, and set the event stream's reconnection time to that integer.
           // Otherwise, ignore the field.
-          try {
-            retry(Integer.parseInt(value));
-          } catch (NumberFormatException ex) {
-            throw new RuntimeException("Invalid \"retry\" value:" + value, ex);
+          // An invalid value is therefore not an error: the field is skipped, the event is still
+          // dispatched and keeps any retry value set by a previous valid "retry" field.
+          int retry = parseRetry(value);
+          if (retry != -1) {
+            retry(retry);
           }
           break;
         default:
           // Ignore unknown fields as per SSE spec
           break;
       }
+    }
+
+    /**
+     * Parses a {@code retry} field value as the SSE specification defines it.
+     * <p>
+     * {@link Integer#parseInt(String)} is not used because it is more lenient than the specification:
+     * it accepts a leading {@code +} or {@code -} sign and non-ASCII digits (e.g. Arabic-Indic digits),
+     * which must make the field ignored. A value made of digits only that does not fit an {@code int}
+     * cannot be represented as a reconnection time, so it is ignored as well.
+     *
+     * @return the value as a base ten integer, or {@code -1} when it is not only ASCII digits or does not fit an {@code int}
+     */
+    private static int parseRetry(String value) {
+      if (value.isEmpty()) {
+        return -1;
+      }
+      int result = 0;
+      for (int i = 0; i < value.length(); i++) {
+        char c = value.charAt(i);
+        if (c < '0' || c > '9') {
+          return -1;
+        }
+        int digit = c - '0';
+        if (result > (Integer.MAX_VALUE - digit) / 10) {
+          return -1;
+        }
+        result = result * 10 + digit;
+      }
+      return result;
     }
 
     public SseEvent build() {

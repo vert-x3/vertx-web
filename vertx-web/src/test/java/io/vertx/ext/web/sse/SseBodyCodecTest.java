@@ -1,5 +1,6 @@
 package io.vertx.ext.web.sse;
 
+import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.streams.ReadStream;
@@ -110,29 +111,35 @@ public class SseBodyCodecTest extends VertxTestBase {
   }
 
   @Test
-  public void testInvalidRetryField() {
-    AtomicReference<Throwable> caught = new AtomicReference<>();
+  public void testInvalidRetryFieldIsIgnored() {
+    List<SseEvent> events = new ArrayList<>();
+    List<Throwable> errors = new ArrayList<>();
     BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
-      stream.handler(evt -> fail("Should not receive event"));
-      stream.exceptionHandler(err -> {
-        caught.set(err);
-        testComplete();
-      });
+      stream.handler(events::add);
+      stream.exceptionHandler(errors::add);
     });
 
-    codec.create(ar -> {
-      if (ar.succeeded()) {
-        BodyStream<Void> stream = ar.result();
-        Buffer data = Buffer.buffer("retry: invalid\ndata: test\n\n");
-        stream.write(data);
-      } else {
-        fail(ar.cause().getMessage());
-      }
-    });
+    BodyStream<Void> stream = stream(codec);
+    // Only ASCII digits are a valid retry value, anything else is ignored (including overflowing values)
+    stream.write(Buffer.buffer(
+      "retry: invalid\ndata: a\n\n" +
+      "retry: -5\ndata: b\n\n" +
+      "retry: +5\ndata: c\n\n" +
+      "retry: 5 \ndata: d\n\n" +
+      "retry\ndata: e\n\n" +
+      "retry: \u0665\ndata: f\n\n" +
+      "retry: 99999999999\ndata: g\n\n" +
+      "retry: 3000\nretry: oops\ndata: h\n\n"));
 
-    await();
-    assertNotNull(caught.get());
-    assertTrue(caught.get().getMessage().contains("Invalid \"retry\" value"));
+    assertEquals(Collections.emptyList(), errors);
+    assertEquals(8, events.size());
+    for (int i = 0; i < 7; i++) {
+      assertEquals(String.valueOf((char) ('a' + i)), events.get(i).data());
+      assertEquals(0, events.get(i).retry());
+    }
+    // A later invalid retry does not override a previous valid one
+    assertEquals("h", events.get(7).data());
+    assertEquals(3000, events.get(7).retry());
   }
 
   @Test
@@ -795,5 +802,11 @@ public class SseBodyCodecTest extends VertxTestBase {
     assertEquals(1, errors.size());
     assertTrue(errors.get(0).getMessage().contains("maximum number of data lines"));
     assertEquals(0, events.size());
+  }
+
+  private static BodyStream<Void> stream(BodyCodec<Void> codec) {
+    AtomicReference<BodyStream<Void>> ref = new AtomicReference<>();
+    codec.create((AsyncResult<BodyStream<Void>> ar) -> ref.set(ar.result()));
+    return ref.get();
   }
 }

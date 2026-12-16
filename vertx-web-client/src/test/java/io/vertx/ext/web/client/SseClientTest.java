@@ -358,17 +358,32 @@ public class SseClientTest {
     Async async = tc.async();
     final List<Throwable> exceptions = new ArrayList<>();
 
-    client.get("/invalid-retry").as(BodyCodec.sseStream(stream -> {
-      stream.handler(event -> {
-        // This might or might not be called depending on when the parser fails
-      });
+    client.get("/multiline-data").as(BodyCodec.sseStream(stream -> {
+      stream.handler(event -> tc.fail("The event exceeding the data lines limit should be discarded"));
       stream.exceptionHandler(exceptions::add);
       stream.endHandler(v -> {
         tc.assertEquals(1, exceptions.size(), "Expected one exception");
-        tc.assertTrue(exceptions.get(0) instanceof RuntimeException, "Expected a RuntimeException");
-        tc.assertTrue(exceptions.get(0).getMessage().contains("Invalid \"retry\" value"));
-        tc.assertNotNull(exceptions.get(0).getCause(), "Expected a cause for the exception");
-        tc.assertTrue(exceptions.get(0).getCause() instanceof NumberFormatException, "Expected cause to be a NumberFormatException");
+        tc.assertTrue(exceptions.get(0) instanceof IllegalStateException, "Expected an IllegalStateException");
+        tc.assertTrue(exceptions.get(0).getMessage().contains("maximum number of data lines"));
+        async.complete();
+      });
+    }, 1, -1)).send().onFailure(tc::fail);
+  }
+
+  @Test(timeout = 10000)
+  public void testInvalidRetryIsIgnored(TestContext tc) throws Exception {
+    Async async = tc.async();
+    final List<SseEvent> events = new ArrayList<>();
+    final List<Throwable> exceptions = new ArrayList<>();
+
+    client.get("/invalid-retry").as(BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+      stream.exceptionHandler(exceptions::add);
+      stream.endHandler(v -> {
+        tc.assertEquals(Collections.emptyList(), exceptions);
+        tc.assertEquals(1, events.size());
+        tc.assertEquals("test", events.get(0).data());
+        tc.assertEquals(0, events.get(0).retry());
         async.complete();
       });
     })).send().onFailure(tc::fail);
