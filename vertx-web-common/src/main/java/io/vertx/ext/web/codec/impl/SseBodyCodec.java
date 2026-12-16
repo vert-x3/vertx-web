@@ -62,6 +62,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
     private boolean discarding;
     private boolean discardedLineHasContent;
     private boolean skipLf;
+    private boolean bomChecked;
     private SseEvent pendingEvent;
     private volatile boolean ended;
     private Handler<Void> drainHandler;
@@ -179,6 +180,21 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     private ParseResult nextResult() {
+      if (!bomChecked) {
+        // Strip one leading UTF-8 byte order mark, waiting for more bytes if it may be split.
+        byte[] bom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
+        int available = Math.min(pending.length() - pendingPos, bom.length);
+        int matched = 0;
+        while (matched < available && pending.getByte(pendingPos + matched) == bom[matched]) {
+          matched++;
+        }
+        if (matched == bom.length) {
+          pendingPos += bom.length;
+        } else if (matched == available && available < bom.length && !ended) {
+          return null;
+        }
+        bomChecked = true;
+      }
       while (pendingPos < pending.length()) {
         ParseResult result = processByte(pending.getByte(pendingPos++));
         if (result != null) {
@@ -364,7 +380,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     SseEventBuilder event(String event) {
-      this.event = event;
+      this.event = event.isEmpty() ? "message" : event;
       return this;
     }
 

@@ -42,6 +42,37 @@ public class SseBodyCodecTest {
   }
 
   @Test
+  public void testLeadingByteOrderMarkIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();
+    stream.write(Buffer.buffer(new byte[] {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF})
+      .appendString("data: x\n\ndata: y\n\n")).await();
+    assertEquals(2, events.size());
+    assertEquals("x", events.get(0).data());
+    assertEquals("y", events.get(1).data());
+  }
+
+  @Test
+  public void testSplitByteOrderMarkIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();
+    stream.write(Buffer.buffer(new byte[] {(byte) 0xEF, (byte) 0xBB})).await();
+    stream.write(Buffer.buffer(new byte[] {(byte) 0xBF}).appendString("data: x\n\n")).await();
+    assertEquals(1, events.size());
+    assertEquals("x", events.get(0).data());
+  }
+
+  @Test
+  public void testEmptyEventTypeDefaultsToMessage() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    BodyStream<Void> stream = BodyCodec.sseStream(s -> s.handler(events::add)).stream();
+    stream.write(Buffer.buffer("event:\ndata: x\n\nevent: a\nevent\ndata: y\n\n")).await();
+    assertEquals(2, events.size());
+    assertEquals("message", events.get(0).event());
+    assertEquals("message", events.get(1).event());
+  }
+
+  @Test
   public void testWriteQueueExcludesConsumedBytes() throws Exception {
     AtomicReference<BodyStream<Void>> body = new AtomicReference<>();
     List<Boolean> full = new ArrayList<>();
