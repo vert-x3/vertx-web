@@ -47,6 +47,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
 
     private static final int LOW_WATERMARK = 1024;
     private static final int HIGH_WATERMARK = 4 * 1024;
+    private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
     private final int maxDataLines;
     private final int maxEventSize;
@@ -62,6 +63,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
     private boolean discarding;
     private boolean discardedLineHasContent;
     private boolean skipLf;
+    private boolean atStreamStart = true;
     private SseEvent pendingEvent;
     private volatile boolean ended;
     private Handler<Void> drainHandler;
@@ -209,6 +211,14 @@ public class SseBodyCodec implements BodyCodec<Void> {
         if (b == '\r') {
           skipLf = true;
         }
+        if (atStreamStart) {
+          atStreamStart = false;
+          // A single U+FEFF BYTE ORDER MARK character, if any, at the start of the stream must be
+          // ignored. Its UTF-8 encoding cannot contain a line ending, so it is entirely in the first line.
+          if (startsWithBom(line)) {
+            line = line.getBuffer(UTF8_BOM.length, line.length());
+          }
+        }
         if (discarding) {
           if (discardedLineHasContent) {
             discardedLineHasContent = false;
@@ -242,6 +252,18 @@ public class SseBodyCodec implements BodyCodec<Void> {
         discardedLineHasContent = true;
       }
       return result;
+    }
+
+    private static boolean startsWithBom(Buffer line) {
+      if (line.length() < UTF8_BOM.length) {
+        return false;
+      }
+      for (int i = 0; i < UTF8_BOM.length; i++) {
+        if (line.getByte(i) != UTF8_BOM[i]) {
+          return false;
+        }
+      }
+      return true;
     }
 
     private static boolean isDataLine(String line) {
@@ -489,7 +511,10 @@ public class SseBodyCodec implements BodyCodec<Void> {
       }
       // The values are joined without a trailing LF (see data(String)), so there is no LF to remove:
       // a trailing LF here comes from an empty last data line and must be kept.
-      return new SseEvent(this.id, this.event, this.data.toString(), this.retry);
+      // If the event type buffer has a value other than the empty string, it is the event type,
+      // otherwise the type stays "message" (e.g. after an "event:" field with an empty value).
+      String type = this.event.isEmpty() ? "message" : this.event;
+      return new SseEvent(this.id, type, this.data.toString(), this.retry);
     }
   }
 }
