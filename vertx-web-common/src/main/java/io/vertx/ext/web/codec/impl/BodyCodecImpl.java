@@ -15,24 +15,26 @@
  */
 package io.vertx.ext.web.codec.impl;
 
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.CompositeByteBuf;
+import io.netty.buffer.Unpooled;
 import io.vertx.core.Future;
-import io.vertx.core.Handler;
-import io.vertx.core.Promise;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.internal.buffer.BufferInternal;
+import io.vertx.core.internal.http.ContentDecoder;
+import io.vertx.core.internal.http.FlowController;
 import io.vertx.core.json.DecodeException;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
-import io.vertx.core.streams.WriteStream;
 import io.vertx.ext.web.codec.BodyCodec;
-import io.vertx.ext.web.codec.spi.BodyStream;
 
 import java.util.function.Function;
 
 /**
  * @author <a href="mailto:julien@julienviet.com">Julien Viet</a>
  */
-public class BodyCodecImpl<T> implements BodyCodec<T> {
+public class BodyCodecImpl<T> implements BodyCodecInternal<T> {
 
   public static final Function<Buffer, Void> VOID_DECODER = buff -> null;
   public static final Function<Buffer, String> UTF8_DECODER = Buffer::toString;
@@ -56,18 +58,18 @@ public class BodyCodecImpl<T> implements BodyCodec<T> {
     }
     throw new DecodeException("Invalid Json Object decoded as " + val.getClass().getName());
   };
-  public static final BodyCodec<String> STRING = new BodyCodecImpl<>(UTF8_DECODER);
-  public static final BodyCodec<Void> NONE = new BodyCodecImpl<>(VOID_DECODER);
-  public static final BodyCodec<Buffer> BUFFER = new BodyCodecImpl<>(Function.identity());
-  public static final BodyCodec<JsonObject> JSON_OBJECT = new BodyCodecImpl<>(JSON_OBJECT_DECODER);
-  public static final BodyCodec<JsonArray> JSON_ARRAY = new BodyCodecImpl<>(JSON_ARRAY_DECODER);
+  public static final BodyCodec<String> STRING = new BodyCodecImpl<>(UTF8_DECODER, true);
+  public static final BodyCodec<Void> NONE = new BodyCodecImpl<>(VOID_DECODER, true);
+  public static final BodyCodec<Buffer> BUFFER = new BodyCodecImpl<>(Function.identity(), false);
+  public static final BodyCodec<JsonObject> JSON_OBJECT = new BodyCodecImpl<>(JSON_OBJECT_DECODER, true);
+  public static final BodyCodec<JsonArray> JSON_ARRAY = new BodyCodecImpl<>(JSON_ARRAY_DECODER, true);
 
   public static BodyCodecImpl<String> string(String encoding) {
-    return new BodyCodecImpl<>(buff -> buff.toString(encoding));
+    return new BodyCodecImpl<>(buff -> buff.toString(encoding), true);
   }
 
   public static <T> BodyCodec<T> json(Class<T> type) {
-    return new BodyCodecImpl<>(jsonDecoder(type));
+    return new BodyCodecImpl<>(jsonDecoder(type), true);
   }
 
   public static <T> Function<Buffer, T> jsonDecoder(Class<T> type) {
@@ -75,74 +77,100 @@ public class BodyCodecImpl<T> implements BodyCodec<T> {
   }
 
   private final Function<Buffer, T> decoder;
+  private final boolean directDecode;
 
   public BodyCodecImpl(Function<Buffer, T> decoder) {
+    // The decode function might retain the buffer it is given, e.g. Function.identity(), the content
+    // must then be decoded from a buffer the result can own
+    this(decoder, false);
+  }
+
+  private BodyCodecImpl(Function<Buffer, T> decoder, boolean directDecode) {
     this.decoder = decoder;
+    this.directDecode = directDecode;
   }
 
   @Override
-  public BodyStream<T> stream() {
-    return new BodyStream<T>() {
-
-      final Buffer buffer = Buffer.buffer();
-      final Promise<T> state = Promise.promise();
-
-      @Override
-      public void handle(Throwable cause) {
-        state.tryFail(cause);
-      }
-
-      @Override
-      public Future<T> result() {
-        return state.future();
-      }
-
-      @Override
-      public WriteStream<Buffer> exceptionHandler(Handler<Throwable> handler) {
-        return this;
-      }
-
-      @Override
-      public Future<Void> write(Buffer data) {
-        buffer.appendBuffer(data);
-        return Future.succeededFuture();
-      }
-
-      @Override
-      public Future<Void> end() {
-
-        if (!state.future().isComplete()) {
-          T result;
-          if (buffer.length() > 0) {
-            try {
-              result = decoder.apply(buffer);
-            } catch (Throwable t) {
-              state.fail(t);
-              return Future.failedFuture(t);
-            }
-          } else {
-            result = null;
-          }
-          state.complete(result);
+  public ContentDecoder<Future<T>> decoder() {
+    if (decoder == VOID_DECODER) {
+      return new ContentDecoder<>() {
+        @Override
+        public void init(FlowController flowController) {
+        }
+        @Override
+        public void handle(ByteBuf chunk) {
+        }
+        @Override
+        public Future<T> handleEnd() {
           return Future.succeededFuture();
+        }
+        @Override
+        public void handleClose(Throwable cause) {
+        }
+      };
+    }
+    return new ContentDecoder<>() {
+
+      private ByteBuf body;
+      private boolean composed;
+      private boolean closed;
+
+      @Override
+      public void init(FlowController flowController) {
+      }
+
+      @Override
+      public void handle(ByteBuf chunk) {
+        if (closed) {
+          return;
+        }
+        if (body == null) {
+          // The content often fits in a single chunk, the composite buffer is only allocated
+          // when more content is signalled
+          body = chunk.retain();
         } else {
-          return Future.failedFuture("Already ended");
+          CompositeByteBuf composite;
+          if (composed) {
+            composite = (CompositeByteBuf) body;
+          } else {
+            composite = Unpooled.compositeBuffer(Integer.MAX_VALUE);
+            composite.addComponent(true, body);
+            body = composite;
+            composed = true;
+          }
+          composite.addComponent(true, chunk.retain());
         }
       }
 
       @Override
-      public WriteStream<Buffer> setWriteQueueMaxSize(int maxSize) {
-        return this;
+      public Future<T> handleEnd() {
+        ByteBuf bb = body;
+        if (bb == null) {
+          return Future.succeededFuture();
+        }
+        try {
+          if (!bb.isReadable()) {
+            return Future.succeededFuture();
+          }
+          Buffer buff = directDecode ? BufferInternal.buffer(bb) : BufferInternal.buffer(bb.copy());
+          return Future.succeededFuture(decoder.apply(buff));
+        } finally {
+          release();
+        }
       }
 
       @Override
-      public boolean writeQueueFull() {
-        return false;
+      public void handleClose(Throwable cause) {
+        closed = true;
+        release();
       }
 
-      @Override
-      public WriteStream<Buffer> drainHandler(Handler<Void> handler) {
-        return this;
+      private void release() {
+        ByteBuf bb = body;
+        body = null;
+        if (bb != null) {
+          bb.release();
+        }
       }
     };
   }

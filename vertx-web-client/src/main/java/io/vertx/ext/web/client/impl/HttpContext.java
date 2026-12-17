@@ -18,7 +18,9 @@ package io.vertx.ext.web.client.impl;
 import io.vertx.core.*;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.*;
+import io.vertx.core.internal.http.ContentDecoder;
 import io.vertx.core.internal.http.HttpClientInternal;
+import io.vertx.core.internal.http.HttpClientResponseInternal;
 import io.vertx.core.internal.ContextInternal;
 import io.vertx.core.internal.PromiseInternal;
 import io.vertx.core.json.Json;
@@ -28,7 +30,9 @@ import io.vertx.ext.web.client.HttpRequest;
 import io.vertx.ext.web.client.HttpResponse;
 import io.vertx.ext.web.client.WebClientConfig;
 import io.vertx.ext.web.client.spi.CacheStore;
-import io.vertx.ext.web.codec.spi.BodyStream;
+import io.vertx.ext.web.codec.BodyCodec;
+import io.vertx.ext.web.codec.impl.BodyCodecInternal;
+import io.vertx.ext.web.codec.impl.BodyStreamDecoder;
 import io.vertx.ext.web.multipart.MultipartForm;
 
 import java.util.*;
@@ -501,17 +505,20 @@ public class HttpContext<T> {
   }
 
   private void handleReceiveResponse() {
-    BodyStream<T> stream;
+    HttpClientResponse resp = clientResponse;
+    Future<T> decoded;
     try {
-      stream = request.bodyCodec().stream();
+      BodyCodec<T> codec = request.bodyCodec();
+      ContentDecoder<Future<T>> decoder = codec instanceof BodyCodecInternal
+        ? ((BodyCodecInternal<T>) codec).decoder()
+        : new BodyStreamDecoder<>(codec.stream());
+      decoded = ((HttpClientResponseInternal) resp).contentDecoder(decoder).compose(f -> f);
     } catch (Exception e) {
       fail(e);
       return;
     }
-    HttpClientResponse resp = clientResponse;
-    resp
-      .pipeTo(stream)
-      .compose(v -> stream.result())
+    resp.resume();
+    decoded
       .map(result -> new HttpResponseImpl<>(
         resp.version(),
         resp.statusCode(),

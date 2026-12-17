@@ -4,14 +4,13 @@ import io.vertx.codegen.annotations.Nullable;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.internal.http.ContentDecoder;
 import io.vertx.core.parsetools.JsonParser;
 import io.vertx.core.streams.WriteStream;
-import io.vertx.ext.web.codec.BodyCodec;
-import io.vertx.ext.web.codec.spi.BodyStream;
 
 import java.util.Objects;
 
-public class JsonStreamBodyCodec implements BodyCodec<Void> {
+public class JsonStreamBodyCodec implements BodyCodecInternal<Void> {
 
   private final JsonParser parser;
   private final StreamingBodyCodec delegate;
@@ -61,9 +60,8 @@ public class JsonStreamBodyCodec implements BodyCodec<Void> {
     return parser;
   }
 
-
   @Override
-  public BodyStream<Void> stream() throws Exception {
-    return delegate.stream();
+  public ContentDecoder<Future<Void>> decoder() throws Exception {
+    return delegate.decoder();
   }
 }
