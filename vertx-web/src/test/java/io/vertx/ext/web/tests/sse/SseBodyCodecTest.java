@@ -6,7 +6,6 @@ import io.vertx.core.streams.ReadStream;
 import io.vertx.ext.web.codec.BodyCodec;
 import io.vertx.ext.web.codec.SseEvent;
 import io.vertx.ext.web.codec.spi.BodyStream;
-import io.vertx.junit5.Checkpoint;
 import io.vertx.junit5.VertxTest;
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +74,180 @@ public class SseBodyCodecTest {
   }
 
   @Test
+  public void testIdStaysInEffectForLaterEvents() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    stream.write(Buffer.buffer(
+      "id: 42\ndata: first\n\n" +
+      "data: second\n\n" +
+      "id: 43\ndata: third\n\n" +
+      "data: fourth\n\n" +
+      "id\ndata: fifth\n\n" +
+      "data: sixth\n\n")).await();
+
+    assertEquals(6, events.size());
+    assertEquals("42", events.get(0).id());
+    assertEquals("42", events.get(1).id());
+    assertEquals("43", events.get(2).id());
+    assertEquals("43", events.get(3).id());
+    // An empty id field resets the last event id
+    assertEquals("", events.get(4).id());
+    assertEquals("", events.get(5).id());
+  }
+
+  @Test
+  public void testIdStaysInEffectAfterDiscardedEvent() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    List<Throwable> errors = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+      stream.exceptionHandler(errors::add);
+    }, 1, -1);
+
+    BodyStream<Void> stream = codec.stream();
+
+    // The id line is read before the event goes over the data lines limit
+    stream.write(Buffer.buffer(
+      "id: 42\ndata: first\n\n" +
+      "id: 43\ndata: a\ndata: b\n\n" +
+      "data: last\n\n")).await();
+
+    assertEquals(1, errors.size());
+    assertEquals(2, events.size());
+    assertEquals("42", events.get(0).id());
+    assertEquals("last", events.get(1).data());
+    assertEquals("43", events.get(1).id());
+  }
+
+  @Test
+  public void testIdWithNullIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    stream.write(Buffer.buffer("id: 1\ndata: a\n\nid: 2\u00003\ndata: b\n\n")).await();
+
+    assertEquals(2, events.size());
+    assertEquals("1", events.get(0).id());
+    assertEquals("1", events.get(1).id());
+  }
+
+  @Test
+  public void testBlockWithoutDataIsNotDispatched() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    stream.write(Buffer.buffer(
+      ": keep-alive\n\n" +
+      "event: ignored\n\n" +
+      "id: 7\n\n" +
+      "retry: 5000\n\n" +
+      "\n" +
+      "data: x\n\n")).await();
+
+    assertEquals(1, events.size());
+    assertEquals("x", events.get(0).data());
+    // The event type is reset with the block, while the id and the reconnection time stay in effect
+    assertEquals("message", events.get(0).event());
+    assertEquals("7", events.get(0).id());
+    assertEquals(5000, events.get(0).retry());
+  }
+
+  @Test
+  public void testRetryStaysInEffectForLaterEvents() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    stream.write(Buffer.buffer(
+      "retry: 3000\ndata: a\n\n" +
+      "data: b\n\n" +
+      "retry: 1000\ndata: c\n\n")).await();
+
+    assertEquals(3, events.size());
+    assertEquals(3000, events.get(0).retry());
+    assertEquals(3000, events.get(1).retry());
+    assertEquals(1000, events.get(2).retry());
+  }
+
+  @Test
+  public void testByteOrderMarkAtStreamStartIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    // The BOM is split across writes, a BOM later in the stream is not ignored and makes the field unknown
+    stream.write(Buffer.buffer().appendByte((byte) 0xEF)).await();
+    stream.write(Buffer.buffer().appendByte((byte) 0xBB).appendByte((byte) 0xBF).appendString("data: a\r\n\r\n")).await();
+    stream.write(Buffer.buffer("﻿data: b\ndata: c\n\n")).await();
+
+    assertEquals(2, events.size());
+    assertEquals("a", events.get(0).data());
+    assertEquals("c", events.get(1).data());
+  }
+
+  @Test
+  public void testOnlyOneByteOrderMarkIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    stream.write(Buffer.buffer("﻿﻿data: a\n\ndata: b\n\n")).await();
+
+    assertEquals(1, events.size());
+    assertEquals("b", events.get(0).data());
+  }
+
+  @Test
+  public void testEmptyEventTypeIsMessage() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    stream.write(Buffer.buffer(
+      "event:\ndata: a\n\n" +
+      "event: foo\nevent:\ndata: b\n\n" +
+      "event\ndata: c\n\n")).await();
+
+    assertEquals(3, events.size());
+    assertEquals("message", events.get(0).event());
+    assertEquals("message", events.get(1).event());
+    assertEquals("message", events.get(2).event());
+  }
+
+  @Test
   public void testRetryField() throws Exception {
     List<SseEvent> events = new ArrayList<>();
 
@@ -91,21 +264,35 @@ public class SseBodyCodecTest {
   }
 
   @Test
-  public void testInvalidRetryField(Checkpoint checkpoint) throws Exception {
-    AtomicReference<Throwable> caught = new AtomicReference<>();
+  public void testInvalidRetryFieldIsIgnored() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+    List<Throwable> errors = new ArrayList<>();
     BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
-      stream.handler(evt -> fail("Should not receive event"));
-      stream.exceptionHandler(err -> {
-        caught.set(err);
-        assertNotNull(caught.get());
-        assertTrue(caught.get().getMessage().contains("Invalid \"retry\" value"));
-        checkpoint.flag();
-      });
+      stream.handler(events::add);
+      stream.exceptionHandler(errors::add);
     });
 
     BodyStream<Void> stream = codec.stream();
-    Buffer data = Buffer.buffer("retry: invalid\ndata: test\n\n");
-    stream.write(data);
+    // Only ASCII digits are a valid retry value, anything else is ignored (including overflowing values)
+    stream.write(Buffer.buffer(
+      "retry: invalid\ndata: a\n\n" +
+      "retry: -5\ndata: b\n\n" +
+      "retry: +5\ndata: c\n\n" +
+      "retry: 5 \ndata: d\n\n" +
+      "retry\ndata: e\n\n" +
+      "retry: ٥\ndata: f\n\n" +
+      "retry: 99999999999\ndata: g\n\n" +
+      "retry: 3000\nretry: oops\ndata: h\n\n")).await();
+
+    assertEquals(List.of(), errors);
+    assertEquals(8, events.size());
+    for (int i = 0; i < 7; i++) {
+      assertEquals(String.valueOf((char) ('a' + i)), events.get(i).data());
+      assertEquals(0, events.get(i).retry());
+    }
+    // A later invalid retry does not override a previous valid one
+    assertEquals("h", events.get(7).data());
+    assertEquals(3000, events.get(7).retry());
   }
 
   @Test
@@ -422,6 +609,32 @@ public class SseBodyCodecTest {
     assertEquals(1, events.size());
     // Empty data field still contributes a newline
     assertEquals("line1\n\nline3", events.get(0).data());
+  }
+
+  @Test
+  public void testEmptyDataLinesAtStartOrEnd() throws Exception {
+    List<SseEvent> events = new ArrayList<>();
+
+    BodyCodec<Void> codec = BodyCodec.sseStream(stream -> {
+      stream.handler(events::add);
+    });
+
+    BodyStream<Void> stream = codec.stream();
+
+    // Each data line contributes its value followed by a LF, the last LF is removed on dispatch
+    stream.write(Buffer.buffer(
+      "data:\ndata: x\n\n" +
+      "data: a\ndata:\n\n" +
+      "data:\ndata:\n\n" +
+      "data:\ndata: a\ndata:\n\n" +
+      "data: a\ndata: \n\n")).await();
+
+    assertEquals(5, events.size());
+    assertEquals("\nx", events.get(0).data());
+    assertEquals("a\n", events.get(1).data());
+    assertEquals("\n", events.get(2).data());
+    assertEquals("\na\n", events.get(3).data());
+    assertEquals("a\n", events.get(4).data());
   }
 
   @Test
