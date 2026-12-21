@@ -49,6 +49,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
 
     private static final int LOW_WATERMARK = 1024;
     private static final int HIGH_WATERMARK = 4 * 1024;
+    private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
     private final int maxDataLines;
     private final int maxEventSize;
@@ -64,6 +65,7 @@ public class SseBodyCodec implements BodyCodec<Void> {
     private boolean discarding;
     private boolean discardedLineHasContent;
     private boolean skipLf;
+    private boolean atStreamStart = true;
     private SseEvent pendingEvent;
     private volatile boolean ended;
     private Handler<Void> drainHandler;
@@ -212,6 +214,14 @@ public class SseBodyCodec implements BodyCodec<Void> {
         if (b == '\r') {
           skipLf = true;
         }
+        if (atStreamStart) {
+          atStreamStart = false;
+          // A single U+FEFF BYTE ORDER MARK character, if any, at the start of the stream must be
+          // ignored. Its UTF-8 encoding cannot contain a line ending, so it is entirely in the first line.
+          if (startsWithBom(line)) {
+            line = line.getBuffer(UTF8_BOM.length, line.length());
+          }
+        }
         if (discarding) {
           if (discardedLineHasContent) {
             discardedLineHasContent = false;
@@ -221,7 +231,8 @@ public class SseBodyCodec implements BodyCodec<Void> {
         } else if (line.length() == 0) {
           SseEvent event = eventBuilder.build();
           resetEvent();
-          return ParseResult.event(event);
+          // A block without any data line is not dispatched
+          return event == null ? null : ParseResult.event(event);
         } else {
           String value = line.toString("UTF-8");
           line = Buffer.buffer();
@@ -246,6 +257,18 @@ public class SseBodyCodec implements BodyCodec<Void> {
       return result;
     }
 
+    private static boolean startsWithBom(Buffer line) {
+      if (line.length() < UTF8_BOM.length) {
+        return false;
+      }
+      for (int i = 0; i < UTF8_BOM.length; i++) {
+        if (line.getByte(i) != UTF8_BOM[i]) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     private static boolean isDataLine(String line) {
       int colon = line.indexOf(':');
       return (colon == -1 ? line : line.substring(0, colon)).equals("data");
@@ -255,11 +278,11 @@ public class SseBodyCodec implements BodyCodec<Void> {
       discardedLineHasContent = line.length() > 0;
       discarding = true;
       line = Buffer.buffer();
-      eventBuilder = new SseEventBuilder();
+      eventBuilder = eventBuilder.next();
     }
 
     private void resetEvent() {
-      eventBuilder = new SseEventBuilder();
+      eventBuilder = eventBuilder.next();
       line = Buffer.buffer();
       eventSize = 0;
       dataLines = 0;
@@ -368,10 +391,22 @@ public class SseBodyCodec implements BodyCodec<Void> {
 
   private static class SseEventBuilder {
 
+    // The id and retry fields set the stream's "last event ID buffer" and reconnection time: unlike
+    // the other fields they are not reset when an event is dispatched, they stay in effect for the
+    // following events until another valid field replaces them. Keeping them also means that a block
+    // without data, which is not dispatched (e.g. a lone "retry: 5000"), still applies to later events.
     private String id;
     private String event = "message";
     private StringBuilder data = new StringBuilder();
+    private boolean hasData;
     private int retry;
+
+    /**
+     * @return a builder for the next event of the stream, keeping the last event id and the reconnection time
+     */
+    SseEventBuilder next() {
+      return new SseEventBuilder().id(id).retry(retry);
+    }
 
     SseEventBuilder id(String id) {
       this.id = id;
@@ -384,10 +419,15 @@ public class SseBodyCodec implements BodyCodec<Void> {
     }
 
     SseEventBuilder data(String data) {
-      if (this.data.length() > 0) {
+      // The spec appends the value followed by a LF to the data buffer, then removes the last LF when
+      // the event is dispatched: this is equivalent to separating the values of the data lines with a
+      // LF. The separator depends on a previous data line having been read, not on the buffer being
+      // non-empty, since a data line can have an empty value.
+      if (hasData) {
         this.data.append('\n');
       }
       this.data.append(data);
+      hasData = true;
       return this;
     }
 
@@ -424,16 +464,21 @@ public class SseBodyCodec implements BodyCodec<Void> {
           data(value);
           break;
         case "id":
-          id(value);
+          // If the field value does not contain U+0000 NULL, then set the last event ID buffer to the
+          // field value. Otherwise, ignore the field.
+          if (value.indexOf('\0') == -1) {
+            id(value);
+          }
           break;
         case "retry":
           // If the field value consists of only ASCII digits, then interpret the field value as an
           // integer in base ten, and set the event stream's reconnection time to that integer.
           // Otherwise, ignore the field.
-          try {
-            retry(Integer.parseInt(value));
-          } catch (NumberFormatException ex) {
-            throw new RuntimeException("Invalid \"retry\" value:" + value, ex);
+          // An invalid value is therefore not an error: the field is skipped, the event is still
+          // dispatched and keeps any retry value set by a previous valid "retry" field.
+          int retry = parseRetry(value);
+          if (retry != -1) {
+            retry(retry);
           }
           break;
         default:
@@ -442,13 +487,49 @@ public class SseBodyCodec implements BodyCodec<Void> {
       }
     }
 
-    public SseEvent build() {
-      String dataStr = this.data.toString();
-      // Remove trailing LF if present (SSE spec requirement)
-      if (dataStr.endsWith("\n")) {
-        dataStr = dataStr.substring(0, dataStr.length() - 1);
+    /**
+     * Parses a {@code retry} field value as the SSE specification defines it.
+     * <p>
+     * {@link Integer#parseInt(String)} is not used because it is more lenient than the specification:
+     * it accepts a leading {@code +} or {@code -} sign and non-ASCII digits (e.g. Arabic-Indic digits),
+     * which must make the field ignored. A value made of digits only that does not fit an {@code int}
+     * cannot be represented as a reconnection time, so it is ignored as well.
+     *
+     * @return the value as a base ten integer, or {@code -1} when it is not only ASCII digits or does not fit an {@code int}
+     */
+    private static int parseRetry(String value) {
+      if (value.isEmpty()) {
+        return -1;
       }
-      return new SseEvent(this.id, this.event, dataStr, this.retry);
+      int result = 0;
+      for (int i = 0; i < value.length(); i++) {
+        char c = value.charAt(i);
+        if (c < '0' || c > '9') {
+          return -1;
+        }
+        int digit = c - '0';
+        if (result > (Integer.MAX_VALUE - digit) / 10) {
+          return -1;
+        }
+        result = result * 10 + digit;
+      }
+      return result;
+    }
+
+    /**
+     * @return the event, or {@code null} when no data line was read: as per the SSE spec, such a block
+     *         is not dispatched
+     */
+    public SseEvent build() {
+      if (!hasData) {
+        return null;
+      }
+      // The values are joined without a trailing LF (see data(String)), so there is no LF to remove:
+      // a trailing LF here comes from an empty last data line and must be kept.
+      // If the event type buffer has a value other than the empty string, it is the event type,
+      // otherwise the type stays "message" (e.g. after an "event:" field with an empty value).
+      String type = this.event.isEmpty() ? "message" : this.event;
+      return new SseEvent(this.id, type, this.data.toString(), this.retry);
     }
   }
 }
