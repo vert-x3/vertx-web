@@ -22,7 +22,7 @@ module io.vertx.web {
   requires io.vertx.core;
   requires io.vertx.core.logging;
   requires io.vertx.web.common;
-  requires io.vertx.eventbusbridge;
+  requires io.vertx.eventbusbridge.common;
 
   requires io.netty.common;
   requires io.netty.codec;

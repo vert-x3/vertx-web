@@ -34,7 +34,7 @@ open module io.vertx.web.tests {
   requires transitive org.junit.jupiter.api;
   requires org.junit.jupiter.params;
   requires io.vertx.testing.junit5;
-  requires io.vertx.eventbusbridge;
+  requires io.vertx.eventbusbridge.common;
   requires io.vertx.web;
   requires io.vertx.web.client;
   requires io.vertx.web.common;
