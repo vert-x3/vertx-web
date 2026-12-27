@@ -11,7 +11,7 @@ import io.vertx.uritemplate.ExpandOptions;
 import io.vertx.uritemplate.UriTemplate;
 import org.junit.jupiter.api.Test;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CountDownLatch;
@@ -92,7 +92,8 @@ public class UriTemplateTest extends WebClientTestBase {
 
   @Test
   public void testTemplateExpansion(Checkpoint checkpoint) {
-    Map<String, String> query = new HashMap<>();
+    // the expansion follows the map's iteration order, so use a map with a defined order
+    Map<String, String> query = new LinkedHashMap<>();
     query.put("color", "red");
     query.put("currency", EURO_SYMBOL);
     testRequest(checkpoint.asLatch(2), client -> {
